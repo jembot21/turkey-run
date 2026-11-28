@@ -1144,7 +1144,7 @@ function drawFeedbackOverlay(ctx, state, width) {
   }
 }
 
-export function drawWorld(ctx, state, width, { speech = true } = {}) {
+export function drawWorld(ctx, state, width, { speech = true, endShot = false } = {}) {
   const shake = feedbackShake(state.feedback);
   ctx.save(); ctx.translate(shake.x, shake.y);
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y + 30);
@@ -1211,7 +1211,7 @@ export function drawWorld(ctx, state, width, { speech = true } = {}) {
     ctx.fillText(x === FARM_END ? 'THE BARN' : 'THE KITCHEN', x, 482);
   }
   for (let x = KITCHEN_END + 120; x < FINISH_X + 470; x += 110) drawTree(ctx, x, GROUND_Y + 12, 1.05, x % 2 ? '#586f45' : '#6f8049');
-  drawGate(ctx, FINISH_X - 25);
+  if (!endShot) drawGate(ctx, FINISH_X - 25);
   ctx.save();
   if (state.farmer.presentationScale) {
     const cx = state.farmer.x + state.farmer.width / 2;
@@ -1220,7 +1220,7 @@ export function drawWorld(ctx, state, width, { speech = true } = {}) {
   }
   drawFarmer(ctx, state.farmer, state.time);
   ctx.restore();
-  if (!state.turkey.hidden) {
+  if (!state.turkey.hidden && !endShot) {
     const kick = state.feedback?.knockback > 0 ? state.feedback.knockback / 0.26 : 0;
     ctx.save(); ctx.translate(-18 * kick, -5 * kick);
     if (state.turkey.presentationScale) {
@@ -1357,9 +1357,24 @@ export function drawTitle(ctx, state, width) {
   ctx.restore();
 }
 
-export function drawEnd(ctx, state, width, escaped) {
-  drawWorld(ctx, state, width, { speech: false });
+export function drawEnd(ctx, state, width, escaped, { endShot = false } = {}) {
+  drawWorld(ctx, state, width, { speech: false, endShot });
   ctx.fillStyle = 'rgba(54, 31, 22, 0.32)'; ctx.fillRect(0, 0, width, 720);
+  if (endShot) {
+    // Screenshot-only staging; neither the world coordinates nor the results panel move.
+    // Conservative local bounds with strokes: gate [-14,150] x [-204,6],
+    // Tom [-5,213] x [-178,6]. Keep both clear of the panel, even on narrow frames.
+    const beside = width >= 1120;
+    const sceneScale = beside ? Math.min(1, (width / 2 - 344) / 246) : Math.min(0.65, (width - 32) / 246);
+    const sceneX = beside ? width / 2 + 350 : width / 2 - 108 * sceneScale;
+    const sceneY = beside ? 630 : 700;
+    ctx.save(); ctx.translate(sceneX, sceneY); ctx.scale(sceneScale, sceneScale);
+    ctx.save(); ctx.translate(0, -GROUND_Y); drawGate(ctx, 0); ctx.restore();
+    ctx.save(); ctx.translate(32, -140); ctx.scale(2, 2);
+    drawTurkey(ctx, { ...state.turkey, x: 0, y: 0, runTime: 0 }, state.time);
+    ctx.restore();
+    ctx.restore();
+  }
   const uiScale = Math.min(1, (width - 24) / 640);
   ctx.save();
   ctx.translate(width / 2, 360);

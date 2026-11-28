@@ -97,7 +97,7 @@ function draw() {
   ctx.setTransform(scale * ratio, 0, 0, scale * ratio, 0, 0);
   if (screen === 'title') drawTitle(ctx, state, viewWidth);
   else if (screen === 'over') drawEnd(ctx, state, viewWidth, false);
-  else if (screen === 'escaped') drawEnd(ctx, state, viewWidth, true);
+  else if (screen === 'escaped') drawEnd(ctx, state, viewWidth, true, { endShot: shot === 'end' });
   else {
     drawWorld(ctx, state, viewWidth);
     muteButton = drawHUD(ctx, state, viewWidth, sound.isMuted());
