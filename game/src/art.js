@@ -832,7 +832,8 @@ function drawMud(ctx, patch) {
 
 // Screenshot-only joke: the foreground cover masks the rest of Tom.
 function drawHidePeek(ctx, cover) {
-  const top = GROUND_Y - cover.height + 5;
+  // Lift the staged silhouette clear of the barrel's raised rim and thick outline.
+  const top = GROUND_Y - cover.height - 13;
   for (let i = 0; i < 5; i += 1) {
     ctx.save(); ctx.translate(cover.x + 32, top + 3); ctx.rotate(-0.78 + i * 0.38);
     ellipse(ctx, -12, -3, 14, 26, ['#a84e2a', '#d36b35', '#e9a63f', '#b55a30', '#efc25e'][i], COLORS.ink, 3, -0.24);
@@ -1242,7 +1243,7 @@ export function drawWorld(ctx, state, width, { speech = true, endShot = false, h
       state.turkey.x >= cover.x && state.turkey.x <= cover.x + cover.width);
     if (peekCover) {
       drawHidePeek(ctx, peekCover);
-      drawPoult(ctx, { x: peekCover.x + peekCover.width + 14, y: GROUND_Y - 6, id: 0 }, state.time, 1.25);
+      drawPoult(ctx, { x: peekCover.x + peekCover.width - 4, y: GROUND_Y - peekCover.height + 1, id: 0 }, state.time, 1.25);
     }
     else drawTurkey(ctx, state.turkey, state.time, { muted: true });
   }
