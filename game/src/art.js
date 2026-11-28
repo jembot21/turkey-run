@@ -577,16 +577,38 @@ function drawBarnInterior(ctx, state, width) {
 }
 
 function drawChicken(ctx, x, y, scale = 1, peck = false) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
-  ellipse(ctx, 0, -10, 15, 10, '#f2dfb6', COLORS.ink, 2.5);
-  ctx.save(); if (peck) { ctx.translate(9, 0); ctx.rotate(0.8); ctx.translate(-9, 0); }
-  ellipse(ctx, 10, -20, 7, 7, '#f2dfb6', COLORS.ink, 2);
-  ellipse(ctx, 12, -22, 1.5, 1.5, COLORS.ink, COLORS.ink, 1);
-  polygon(ctx, [[16, -20], [24, -18], [16, -16]], '#d98235', COLORS.ink, 1.2);
-  ellipse(ctx, 9, -28, 3, 4, '#bd4431', COLORS.ink, 1);
+  drawPoult(ctx, { x, y }, 0, scale, { peck });
+}
+
+export function drawPoult(ctx, poult, time = 0, scale = 1, { nest = false, panic = false, peck = false } = {}) {
+  const x = poult.x;
+  const ground = poult.y;
+  if (nest) {
+    ellipse(ctx, x, ground + 1, 24, 7, '#ae8042', '#704b2c', 2);
+    ellipse(ctx, x, ground - 1, 18, 4, '#d6ad62', 'transparent', 0);
+    for (let i = 0; i < 5; i += 1) {
+      const px = x - 15 + i * 7;
+      line(ctx, [[px, ground + 1], [px + 6, ground - 6 - (i % 2) * 2]], '#f0cf83', 2);
+    }
+  }
+  const hop = Math.sin(time * (panic ? 17 : 12) + (poult.id || 0) * 0.9) * (panic ? 5 : 2.2);
+  ctx.save(); ctx.translate(x, ground - hop); ctx.scale(scale, scale);
+  if (panic) {
+    ctx.globalAlpha = 0.86;
+    line(ctx, [[-14, -12], [-23, -15]], '#fff1ca', 2);
+    line(ctx, [[-15, -7], [-27, -7]], '#fff1ca', 2);
+  }
+  // At scale 2 the outlined silhouette is 54 px tall, including the feet.
+  ellipse(ctx, 0, -11, 10.5, 8, '#f4c343', COLORS.ink, 2.2, -0.08);
+  ellipse(ctx, -8, -19, 2.6, 4.2, '#ffdc68', 'transparent', 0, -0.3);
+  ctx.save();
+  if (peck) { ctx.translate(6, -11); ctx.rotate(0.8); ctx.translate(-6, 11); }
+  ellipse(ctx, 6, -18, 6.2, 6.2, '#ffda59', COLORS.ink, 2);
+  ellipse(ctx, 8, -19, 1.25, 1.35, COLORS.ink, COLORS.ink, 1);
+  polygon(ctx, [[11, -18], [17, -16], [11, -14]], '#ef8629', COLORS.ink, 1.1);
   ctx.restore();
-  line(ctx, [[-4, -2], [-5, 4], [-10, 4]], COLORS.ink, 2);
-  line(ctx, [[5, -2], [6, 4], [11, 4]], COLORS.ink, 2);
+  line(ctx, [[-4, -4], [-5, 0], [-9, 1]], COLORS.ink, 1.8);
+  line(ctx, [[4, -4], [5, 0], [9, 1]], COLORS.ink, 1.8);
   ctx.restore();
 }
 
@@ -714,7 +736,7 @@ function drawAmbientChickens(ctx, state, width) {
     const edge = i < 2 ? 48 + i * 62 : width - 130 + (i - 2) * 65;
     const x = state.cameraX + edge + Math.sin(state.time * 0.45 + i) * 14;
     const y = 585 + sceneHash(i, 141) * 25;
-    drawChicken(ctx, x, y, 0.72 + (i % 2) * 0.18, Math.sin(state.time * 2 + i) > 0);
+    drawChicken(ctx, x, y, 2, Math.sin(state.time * 2 + i) > 0);
   }
 }
 
@@ -1157,7 +1179,7 @@ function drawFeedbackOverlay(ctx, state, width) {
   }
 }
 
-export function drawWorld(ctx, state, width, { speech = true, endShot = false, hidePeek = false } = {}) {
+export function drawWorld(ctx, state, width, { speech = true, endShot = false, hidePeek = false, poults = true, followersOnly = false } = {}) {
   const shake = feedbackShake(state.feedback);
   ctx.save(); ctx.translate(shake.x, shake.y);
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y + 30);
@@ -1223,6 +1245,21 @@ export function drawWorld(ctx, state, width, { speech = true, endShot = false, h
   }
   for (const knife of state.knives) drawKnife(ctx, knife);
   for (const item of state.course.corn) if (!item.collected && item.x > state.cameraX - 40 && item.x < state.cameraX + width + 40) drawCorn(ctx, item);
+  if (poults) {
+    for (const poult of state.poults) {
+      if (followersOnly && poult.status !== 'following') continue;
+      if (poult.status === 'gone' || poult.x < state.cameraX - 50 || poult.x > state.cameraX + width + 50) continue;
+      // The play vignette's open foreground keeps the train below the fixed actors.
+      const visiblePoult = followersOnly ? {
+        ...poult,
+        y: poult.y + 64 - Math.abs(Math.sin(state.time * 12 - poult.id * 0.9)) * 10,
+      } : poult;
+      drawPoult(ctx, visiblePoult, state.time, 2, {
+        nest: poult.status === 'waiting',
+        panic: poult.status === 'lost',
+      });
+    }
+  }
   for (const x of [FARM_END, BARN_END]) {
     line(ctx, [[x, 510], [x, GROUND_Y]], '#8c5330', 3);
     rounded(ctx, x - 62, 457, 124, 37, 8, '#fff0d4', COLORS.ink, 3);
@@ -1289,7 +1326,7 @@ function panel(ctx, width, y, height, fill = '#fff0d4') {
 }
 
 export function drawTitle(ctx, state, width) {
-  drawWorld(ctx, state, width, { speech: false });
+  drawWorld(ctx, state, width, { speech: false, poults: false });
   ctx.fillStyle = 'rgba(68, 39, 27, 0.18)'; ctx.fillRect(0, 0, width, 720);
   const uiScale = Math.min(1, (width - 24) / 640);
   ctx.save();
@@ -1321,8 +1358,8 @@ export function drawTitle(ctx, state, width) {
     drawGroundPumpkins(ctx, x + 20, 364);
     drawScenicHayStack(ctx, x + 57, 359, 0.8);
   }
-  drawChicken(ctx, width / 2 - 226, 364, 0.7);
-  drawChicken(ctx, width / 2 + 227, 366, 0.6);
+  drawChicken(ctx, width / 2 - 265, 364, 2);
+  drawChicken(ctx, width / 2 - 185, 366, 2);
   drawBird(ctx, width / 2 - 197, 231, 0.6);
   for (let i = 0; i < 8; i += 1) drawLeaf(ctx, width / 2 - 270 + i * 76, 243 + i % 3 * 32, i * 0.7 + state.time * 0.3, 0.5, '#b95130');
   ctx.restore();
@@ -1345,19 +1382,23 @@ export function drawTitle(ctx, state, width) {
     'DASH PAST DANGER',
     'DODGE OVENS & KNIVES',
     '3 STAGES TO THE GATE',
+    'RESCUE THE POULTS',
   ];
   let featureFont = 12;
   let featureWidths;
-  let featureGap = 7;
-  do {
+  const featurePadding = 12;
+  const featureGap = 4;
+  const featureLimit = Math.min(592, width - 40);
+  while (true) {
     ctx.font = `bold ${featureFont}px Trebuchet MS, sans-serif`;
-    featureWidths = features.map((feature) => ctx.measureText(feature).width + 18);
-    if (featureWidths.reduce((sum, item) => sum + item, 0) + featureGap * 3 <= Math.min(592, width - 40)) break;
-    featureFont -= 0.5;
-  } while (featureFont > 9);
-  const featureTotal = featureWidths.reduce((sum, item) => sum + item, 0) + featureGap * 3;
+    featureWidths = features.map((feature) => ctx.measureText(feature).width + featurePadding);
+    const rowWidth = featureWidths.reduce((sum, item) => sum + item, 0) + featureGap * (features.length - 1);
+    if (rowWidth <= featureLimit || featureFont <= 9) break;
+    featureFont = Math.max(9, featureFont - 0.5);
+  }
+  const featureTotal = featureWidths.reduce((sum, item) => sum + item, 0) + featureGap * (features.length - 1);
   let featureX = width / 2 - featureTotal / 2;
-  const featureFills = ['#d89c43', '#d9823f', '#c75a3b', '#718047'];
+  const featureFills = ['#d89c43', '#d9823f', '#c75a3b', '#718047', '#a56c3e'];
   features.forEach((feature, index) => {
     const pillWidth = featureWidths[index];
     rounded(ctx, featureX, 439, pillWidth, 29, 10, featureFills[index], COLORS.ink, 2.5);
@@ -1380,7 +1421,7 @@ export function drawTitle(ctx, state, width) {
 }
 
 export function drawEnd(ctx, state, width, escaped, { endShot = false } = {}) {
-  drawWorld(ctx, state, width, { speech: false, endShot });
+  drawWorld(ctx, state, width, { speech: false, endShot, poults: !endShot });
   ctx.fillStyle = 'rgba(54, 31, 22, 0.32)'; ctx.fillRect(0, 0, width, 720);
   if (endShot) {
     // Screenshot-only staging; neither the world coordinates nor the results panel move.
@@ -1395,6 +1436,8 @@ export function drawEnd(ctx, state, width, escaped, { endShot = false } = {}) {
     ctx.save(); ctx.translate(32, -140); ctx.scale(2, 2);
     drawTurkey(ctx, { ...state.turkey, x: 0, y: 0, runTime: 0 }, state.time);
     ctx.restore();
+    // One clear ground row below the gate and Tom, with a chick-width gap.
+    for (const x of [-78, 22, 122, 222]) drawPoult(ctx, { x, y: 60, id: x }, state.time, 2);
     ctx.restore();
   }
   const uiScale = Math.min(1, (width - 24) / 640);
@@ -1415,19 +1458,23 @@ export function drawEnd(ctx, state, width, escaped, { endShot = false } = {}) {
   ctx.font = 'bold 19px Trebuchet MS, sans-serif';
   if (escaped) {
     ctx.fillText(`DISTANCE   ${Math.floor(state.turkey.x / 50)} m`, width / 2, 380);
+    ctx.fillText(`POULTS SAVED   ${state.poultsSaved}/${state.poults.length}`, width / 2, 402);
     ['FARMYARD', 'BARN', 'KITCHEN'].forEach((stage, index) => {
       const x = width / 2 - 206 + index * 140;
-      rounded(ctx, x, 393, 132, 25, 7, '#fff4d8', '#bd773d', 2);
-      line(ctx, [[x + 10, 405], [x + 14, 409], [x + 21, 401]], '#9a5d2f', 2.5);
+      rounded(ctx, x, 416, 132, 25, 7, '#fff4d8', '#bd773d', 2);
+      line(ctx, [[x + 10, 428], [x + 14, 432], [x + 21, 424]], '#9a5d2f', 2.5);
       ctx.fillStyle = COLORS.ink; ctx.font = 'bold 13px Trebuchet MS, sans-serif';
-      ctx.fillText(stage, x + 78, 410);
+      ctx.fillText(stage, x + 78, 433);
     });
+    rounded(ctx, width / 2 - 180, 451, 360, 58, 13, '#e8ad3e', COLORS.ink, 4);
+    ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif';
+    ctx.fillText('RUN AGAIN  ·  R', width / 2, 488);
   } else {
     ctx.fillText(`DISTANCE   ${Math.floor(state.turkey.x / 50)} m      STAGE   ${getStage(state.turkey.x).name.toUpperCase()}`, width / 2, 394);
+    rounded(ctx, width / 2 - 180, 425, 360, 58, 13, '#e8ad3e', COLORS.ink, 4);
+    ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif';
+    ctx.fillText('RUN AGAIN  ·  R', width / 2, 462);
   }
-  rounded(ctx, width / 2 - 180, 425, 360, 58, 13, '#e8ad3e', COLORS.ink, 4);
-  ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif';
-  ctx.fillText('RUN AGAIN  ·  R', width / 2, 462);
   ctx.restore();
   if (!escaped && state.farmerSpeech?.text === 'Gotcha, Tom!' && state.farmerSpeech.time > 0) {
     drawSpeechBubble(ctx, 'Gotcha, Tom!', width / 2 - 112, 126, 224, false);

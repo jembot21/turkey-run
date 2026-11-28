@@ -1,4 +1,4 @@
-import { COLORS } from './art.js';
+import { COLORS, drawPoult } from './art.js';
 import { FINISH_X, getStage } from './world.js';
 
 function roundBox(ctx, x, y, w, h, fill = '#fff0d4') {
@@ -24,7 +24,13 @@ function farmerReadout(farmer) {
   return `JED: ${searching ? 'SEARCHING' : 'CHASE'}`;
 }
 
-export function drawHUD(ctx, state, width, muted) {
+function drawPoultCounter(ctx, state, x, y, compact = false) {
+  const count = state.poults.filter((poult) => poult.status === 'following').length;
+  drawPoult(ctx, { x, y: y - 1, id: -1 }, 0, compact ? 0.55 : 0.68);
+  label(ctx, `POULTS ${count}/6`, x + (compact ? 11 : 14), y, compact ? 10 : 12);
+}
+
+export function drawHUD(ctx, state, width, muted, { showPoultCounter = true } = {}) {
   const turkey = state.turkey;
   const distance = Math.max(0, Math.floor(turkey.x / 50));
   const stage = getStage(turkey.x);
@@ -39,6 +45,7 @@ export function drawHUD(ctx, state, width, muted) {
     label(ctx, `${distance} m`, width / 2, 68, 27, 'center');
     label(ctx, 'LIVES', width - 27, 36, 13, 'right');
     label(ctx, '♥'.repeat(state.lives) + '♡'.repeat(3 - state.lives), width - 27, 68, 22, 'right', '#b94d39');
+    if (showPoultCounter) drawPoultCounter(ctx, state, 108, 92, true);
     roundBox(ctx, 14, 105, Math.max(120, width - 116), 43, '#fff0d4');
     label(ctx, stage.name.toUpperCase(), 26, 133, 15);
     const progressX = 26 + Math.min(132, width * 0.35);
@@ -58,6 +65,7 @@ export function drawHUD(ctx, state, width, muted) {
     label(ctx, `${distance} m`, 156, 82, 27);
     label(ctx, 'LIVES', 335, 49, 13, 'right');
     label(ctx, '♥'.repeat(state.lives) + '♡'.repeat(3 - state.lives), 358, 82, 23, 'right', '#b94d39');
+    if (showPoultCounter) drawPoultCounter(ctx, state, 51, 121);
     const bx = width - 330;
     roundBox(ctx, bx, 22, 305, 112, 'rgba(255, 242, 212, 0.96)');
     label(ctx, stage.name.toUpperCase(), bx + 17, 50, 16);

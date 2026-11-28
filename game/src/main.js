@@ -99,8 +99,12 @@ function draw() {
   else if (screen === 'over') drawEnd(ctx, state, viewWidth, false);
   else if (screen === 'escaped') drawEnd(ctx, state, viewWidth, true, { endShot: shot === 'end' });
   else {
-    drawWorld(ctx, state, viewWidth, { hidePeek: shot === 'hide' });
-    muteButton = drawHUD(ctx, state, viewWidth, sound.isMuted());
+    drawWorld(ctx, state, viewWidth, {
+      hidePeek: shot === 'hide',
+      poults: shot !== 'hide',
+      followersOnly: shot === 'play',
+    });
+    muteButton = drawHUD(ctx, state, viewWidth, sound.isMuted(), { showPoultCounter: shot !== 'hide' });
     if (screen === 'paused') drawPause(ctx, viewWidth);
   }
   window.__gameSnapshot = {
@@ -110,6 +114,7 @@ function draw() {
     distance: Math.floor(state.turkey.x / 50),
     stage: getStage(state.turkey.x).name,
     escaped: state.escaped,
+    poults: state.poults.filter((poult) => poult.status === 'following').length,
   };
 }
 
@@ -175,7 +180,10 @@ if (shot === 'end') {
   screen = 'escaped';
   draw();
   draw();
-  window.__shotState = { screen, escaped: state.escaped, score: state.score };
+  window.__shotState = {
+    screen, escaped: state.escaped, score: state.score,
+    poults: state.poults.filter((poult) => poult.status === 'following').length,
+  };
   window.__shotReady = true;
 } else if (shot === 'play' || shot === 'hide' || shot === 'start' || shot === 'title') {
   if (shot === 'play') {
@@ -195,7 +203,10 @@ if (shot === 'end') {
     painted += 1;
     if (painted < 2) requestAnimationFrame(paintShot);
     else {
-      window.__shotState = { screen, escaped: state.escaped, score: state.score };
+      window.__shotState = {
+        screen, escaped: state.escaped, score: state.score,
+        poults: state.poults.filter((poult) => poult.status === 'following').length,
+      };
       window.__shotReady = true;
     }
   }

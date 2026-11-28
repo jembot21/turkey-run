@@ -24,6 +24,7 @@ function makeCourse() {
   const corn = [];
   const scenery = [];
   const flames = [];
+  const poults = [];
   const platform = (x, width, height = 46) => platforms.push({ x, width, height, top: GROUND_Y - height });
   const fence = (x, width = 82) => fences.push({ x, width, height: 47 });
   const cover = (x, kind = 'hay') => covers.push({ x, width: kind === 'barrel' ? 66 : 92, height: kind === 'barrel' ? 64 : 59, kind });
@@ -35,6 +36,16 @@ function makeCourse() {
     height: 29,
     collected: false,
   }));
+  const poult = (stage, x) => poults.push({
+    id: poults.length,
+    stage,
+    homeX: x,
+    x,
+    y: GROUND_Y,
+    runTime: 0,
+    status: 'waiting',
+    panicTime: 0,
+  });
 
   // Farmyard: long sightlines, split-rail fences, hay cover and the first soft mud runs.
   for (const x of [520, 1010, 1580, 1960]) fence(x);
@@ -43,6 +54,7 @@ function makeCourse() {
   mudPatch(635, 180); mudPatch(1170, 160); mudPatch(1715, 150);
   cornRow([350, 420, 490, 700, 780, 940, 1070, 1140, 1280, 1360, 1530, 1610, 1760, 1840, 1990, 2070]);
   for (const x of [110, 330, 860, 1200, 1660, 2050]) scenery.push({ x, kind: 'farm' });
+  poult(0, 300); poult(0, 820);
 
   // Barn: feed sacks and crates make a higher, more deliberate rhythm of jumps and cover.
   for (const x of [2450, 2870, 3350, 3760, 4100]) fence(x, 74);
@@ -51,6 +63,7 @@ function makeCourse() {
   mudPatch(2780, 126); mudPatch(3245, 172); mudPatch(3830, 132);
   cornRow([2320, 2390, 2610, 2700, 2860, 2930, 3080, 3160, 3300, 3380, 3560, 3650, 3800, 3900, 4050, 4160], 111);
   for (const x of [2300, 2700, 3180, 3590, 4020]) scenery.push({ x, kind: 'barn' });
+  poult(1, 2350); poult(1, 3120);
 
   // Kitchen: pantry boxes and cooler tiles lead to the open forest gate.
   for (const x of [4550, 4930, 5440, 5860, 6220]) fence(x, 74);
@@ -62,8 +75,9 @@ function makeCourse() {
   for (const [i, x] of [4660, 5010, 5380, 5735, 6080, 6420].entries()) {
     flames.push({ x, width: 54, period: 4.7, warning: 1.15, duration: 0.82, offset: i * 0.79 + 0.35 });
   }
+  poult(2, 4400); poult(2, 6330);
 
-  return { platforms, fences, covers, mud, corn, scenery, flames };
+  return { platforms, fences, covers, mud, corn, scenery, flames, poults };
 }
 
 export function getFlamePhase(flame, time) {
@@ -117,6 +131,9 @@ export function createWorld() {
     soundEvents: [],
     escaped: false,
     gameOver: false,
+    poults: course.poults,
+    poultsSaved: 0,
+    poultsAwarded: false,
   };
   state.course = course;
   const world = { ...course, state, finishX: FINISH_X };
@@ -153,6 +170,15 @@ export function createWorld() {
     state.escaped = false;
     state.gameOver = false;
     for (const item of course.corn) item.collected = false;
+    for (const poult of course.poults) {
+      poult.x = poult.homeX;
+      poult.y = GROUND_Y;
+      poult.status = 'waiting';
+      poult.runTime = 0;
+      poult.panicTime = 0;
+    }
+    state.poultsSaved = 0;
+    state.poultsAwarded = false;
     for (const flame of course.flames) delete flame.nearMissCycle;
   }
 
@@ -181,6 +207,7 @@ export function createWorld() {
     farmer.presentationScale = 1.9;
     state.knives.push({ x: 3235, y: 432, startX: 3160, startY: 473,
       targetX: 3445, targetY: 602, time: 0.42, duration: 1, width: 35, height: 13, presentationScale: 1.9 });
+    stagePoults(3, 140, 100);
   }
 
   function setupHideShot() {
@@ -217,7 +244,70 @@ export function createWorld() {
     state.time = 48;
     state.cameraX = Math.max(0, FINISH_X - 690);
     state.escaped = true;
+    stagePoults(4);
+    awardPoults();
     signalEscape(state.feedback);
+  }
+
+  function followingPoults() {
+    return course.poults.filter((poult) => poult.status === 'following');
+  }
+
+  function stagePoults(count, back = 110, spacing = 112) {
+    for (const poult of course.poults) poult.status = 'waiting';
+    course.poults.slice(0, count).forEach((poult, index) => {
+      poult.status = 'following';
+      poult.x = turkey.x - back - index * spacing;
+      poult.y = GROUND_Y;
+    });
+  }
+
+  function awardPoults() {
+    if (state.poultsAwarded) return;
+    state.poultsSaved = followingPoults().length;
+    state.score += state.poultsSaved * 100;
+    state.poultsAwarded = true;
+  }
+
+  function rescuePoult(poult) {
+    const index = followingPoults().length;
+    poult.status = 'following';
+    poult.x = turkey.x - 110 - index * 112;
+    poult.y = GROUND_Y;
+    world.emit('poult');
+  }
+
+  function updatePoults(dt) {
+    const followers = followingPoults();
+    followers.forEach((poult, index) => {
+      const targetX = turkey.x - 110 - index * 112;
+      poult.x += (targetX - poult.x) * Math.min(1, dt * 9);
+      poult.y = GROUND_Y - Math.abs(Math.sin(state.time * 12 - index * 0.9)) * 10;
+      poult.runTime += dt * (0.8 + Math.abs(turkey.speed) / 180);
+    });
+
+    for (const poult of course.poults) {
+      if (poult.status === 'waiting') {
+        const hitX = turkey.x + turkey.width > poult.homeX - 15 && turkey.x < poult.homeX + 15;
+        const hitY = turkey.y + turkey.height > GROUND_Y - 30;
+        if (hitX && hitY) rescuePoult(poult);
+      } else if (poult.status === 'lost') {
+        poult.x -= 390 * dt;
+        poult.y = GROUND_Y - Math.abs(Math.sin(poult.runTime * 17)) * 8;
+        poult.runTime += dt;
+        poult.panicTime = Math.max(0, poult.panicTime - dt);
+        if (poult.x < state.cameraX - 90) poult.status = 'gone';
+      }
+    }
+  }
+
+  function loseLastPoult() {
+    const last = followingPoults().at(-1);
+    if (!last) return null;
+    last.status = 'lost';
+    last.panicTime = 0.7;
+    last.runTime = 0;
+    return last;
   }
 
   function updateFarmer(dt) {
@@ -302,6 +392,7 @@ export function createWorld() {
 
   function hitTurkey(kind) {
     if (turkey.hidden || turkey.invincible > 0 || state.gameOver) return false;
+    const panickingPoult = loseLastPoult();
     state.lives -= 1;
     state.hitKind = kind;
     state.hitStop = kind === 'stamina' ? 0.04 : 0.1;
@@ -320,6 +411,7 @@ export function createWorld() {
       turkey.invincible = 1.8;
       turkey.dashTime = 0;
       turkey.hidden = false;
+      if (panickingPoult) panickingPoult.x = turkey.x - 168;
       farmer.x = turkey.x - 285;
       farmer.mode = 'chase';
       farmer.lastSeenX = turkey.x;
@@ -370,6 +462,7 @@ export function createWorld() {
     }
     const wasHidden = turkey.hidden;
     updateTurkey(turkey, dt, controls, world);
+    updatePoults(dt);
     if (turkey.hidden && !wasHidden) state.farmerSpeech = { text: "Where'd that bird go?", time: 1.7 };
     const newStage = getStage(turkey.x).index;
     if (newStage !== oldStage && newStage > 0) {
@@ -410,6 +503,7 @@ export function createWorld() {
 
     if (turkey.x >= FINISH_X && !state.gameOver) {
       state.escaped = true;
+      awardPoults();
       signalEscape(state.feedback);
       world.emit('escape');
     }

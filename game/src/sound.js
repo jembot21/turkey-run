@@ -51,6 +51,9 @@ export function createSound() {
     else if (name === 'spotted') {
       tone(880, 0.11, 'square', 0.44, 620);
       tone(1180, 0.16, 'triangle', 0.32, 890, 0.045);
+    } else if (name === 'poult') {
+      tone(1080, 0.09, 'sine', 0.2, 1370);
+      tone(1370, 0.13, 'sine', 0.15, 1640, 0.075);
     }
     else if (name === 'hit') {
       tone(145, 0.3, 'sawtooth', 0.6, 55);
