@@ -13,6 +13,14 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
+// Entry notes: The Great Gobble Escape is the game submitted by this hand-in.
+// This script copies the playable game/ tree and this entry's three JPG screenshots
+// into the output directory, then writes dossier.json from those copied files.
+// The screenshots are 1-start.jpg (cover), 2-play.jpg and 3-end.jpg: three of the
+// four allowed images, each limited to 256 KiB. The dossier source-text budget is
+// 163840 UTF-8 bytes; the complete serialized dossier must fit within 4 MiB.
+
+import { readdirSync, statSync } from 'node:fs';
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,3 +48,15 @@ writeFileSync(
     game_path_max_bytes: 1000,
   }),
 );
+
+// Verify the three screenshots at their final hand-in paths after writing the dossier.
+const handedInScreenshots = readdirSync(join(here, 'screenshots'));
+for (const name of handedInScreenshots) {
+  const screenshotPath = join(out, 'screenshots', name);
+  if (!existsSync(screenshotPath)) throw new Error(`Missing handed-in screenshot: ${name}`);
+  const screenshot = statSync(screenshotPath);
+  if (!screenshot.isFile() || screenshot.size > 256 * 1024) {
+    throw new Error(`Handed-in screenshot must be a file within 256 KiB: ${name}`);
+  }
+}
+console.log(`The Great Gobble Escape: handed in ${handedInScreenshots.length} screenshots (verified within 256 KiB each).`);
