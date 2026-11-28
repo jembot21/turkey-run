@@ -129,6 +129,9 @@ export function createWorld() {
   }
 
   function reset() {
+    delete turkey.presentationScale;
+    delete farmer.presentationScale;
+    delete farmer.presentationThrow;
     Object.assign(turkey, createTurkey());
     turkey.x = 245;
     Object.assign(farmer, makeFarmer());
@@ -155,14 +158,14 @@ export function createWorld() {
 
   function setupShot() {
     reset();
-    turkey.x = 5790;
+    turkey.x = 3360;
     turkey.stamina = 76;
     turkey.dashTime = 0.24;
     turkey.speed = 980;
     turkey.runTime = 4.2;
     turkey.shapeX = 1.045;
     turkey.shapeY = 0.96;
-    farmer.x = 5625;
+    farmer.x = 3040;
     farmer.runTime = 3.5;
     farmer.lastSeenX = turkey.x;
     farmer.speed = 420;
@@ -173,8 +176,11 @@ export function createWorld() {
     state.score = 90;
     state.time = 1.74;
     state.cameraX = turkey.x - 470;
-    state.knives.push({ x: 5839, y: 418.25, startX: 5698, startY: GROUND_Y - 108,
-      targetX: 5980, targetY: GROUND_Y - 43, time: 0.5, duration: 1, width: 35, height: 13 });
+    farmer.presentationThrow = true;
+    turkey.presentationScale = 2;
+    farmer.presentationScale = 1.9;
+    state.knives.push({ x: 3235, y: 432, startX: 3160, startY: 473,
+      targetX: 3445, targetY: 602, time: 0.42, duration: 1, width: 35, height: 13, presentationScale: 1.9 });
   }
 
   function setupHideShot() {

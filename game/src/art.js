@@ -308,7 +308,7 @@ function drawTree(ctx, x, ground, scale = 1, color = '#71814b') {
   line(ctx, [[0, -53], [25, -78]], '#875132', 7);
   for (const [cx, cy, rx, ry] of [[-25, -98, 31, 27], [7, -128, 38, 33], [36, -97, 31, 26]]) {
     ellipse(ctx, cx, cy, rx, ry, color, COLORS.ink, 3);
-    ellipse(ctx, cx - 7, cy - 5, rx * 0.42, ry * 0.25, '#a6a260', 'transparent', 0);
+    ellipse(ctx, cx - 7, cy - 5, rx * 0.42, ry * 0.25, color.startsWith('#7') ? '#b5ac61' : '#edaf57', 'transparent', 0);
   }
   ctx.restore();
 }
@@ -440,6 +440,7 @@ function drawScenery(ctx, state, width) {
   drawBackgroundHills(ctx, camera, width, stage);
   drawCloudLayers(ctx, camera, width, stage);
   drawBackgroundTreeLine(ctx, camera, width, stage);
+  drawHarvestLayers(ctx, state, width);
 
   // Scenery anchors come from the fixed course layout; every composition is repeatable.
   for (let i = 0; i < state.course.scenery.length; i += 1) {
@@ -476,6 +477,117 @@ function drawScenery(ctx, state, width) {
       if (prop.x !== 6170) drawScenicSign(ctx, prop.x + 252 * size, 587, 'KITCHEN', 0.68);
     }
   }
+  if (stage === 1) drawBarnInterior(ctx, state, width);
+}
+
+// Scenic only: these rows never enter the course or collision collections.
+function drawHarvestLayers(ctx, state, width) {
+  const camera = state.cameraX;
+  const autumn = ['#b34932', '#d56730', '#dca13b', '#963e30', '#bc7b35'];
+  for (let cell = Math.floor(camera * 0.8 / 560) * 560 - 560; cell < camera * 0.8 + width + 560; cell += 560) {
+    const x = camera * 0.2 + cell;
+    drawTree(ctx, x, 555, 2.9, autumn[Math.floor(sceneHash(cell, 119) * 5)]);
+  }
+  for (let cell = Math.floor(camera * 0.48 / 100) * 100 - 100; cell < camera * 0.48 + width + 100; cell += 100) {
+    const x = camera * 0.52 + cell;
+    drawTree(ctx, x, 487, 1.05 + sceneHash(cell, 120) * 0.65, autumn[Math.floor(sceneHash(cell, 121) * autumn.length)]);
+    line(ctx, [[x - 48, 492], [x + 53, 492]], '#b58048', 6);
+    line(ctx, [[x - 48, 511], [x + 53, 511]], '#d9ad65', 5);
+    rounded(ctx, x - 3, 471, 8, 65, 2, '#96603b', COLORS.ink, 2);
+  }
+  // A continuous harvest row, set back from the playable lane.
+  for (let cell = Math.floor(camera / 180) * 180 - 180; cell < camera + width + 180; cell += 180) {
+    const x = cell + 35;
+    ctx.save(); ctx.translate(x, 572); ctx.scale(0.85, 0.85);
+    drawScenicHayStack(ctx, 0, 0, 1.8);
+    drawGroundPumpkins(ctx, 57, 0);
+    if (sceneHash(cell, 122) > 0.5) drawCrate(ctx, { x: -66, width: 39, height: 37, top: -37 });
+    else {
+      rounded(ctx, -66, -51, 31, 49, 7, '#a16a3d', COLORS.ink, 3);
+      for (const y of [-40, -13]) line(ctx, [[-65, y], [-36, y]], '#63503d', 4);
+    }
+    for (let j = 0; j < 3; j += 1) {
+      const cx = 88 + j * 13;
+      line(ctx, [[cx, 0], [cx - 4, -70 - j * 8]], '#907e37', 3);
+      for (let k = 0; k < 3; k += 1) {
+        const y = -15 - k * 17;
+        polygon(ctx, [[cx, y], [cx - 24, y - 15], [cx - 8, y + 2], [cx + 23, y - 19]], '#b2a047', '#7d7138', 1);
+      }
+      ellipse(ctx, cx - 5, -64 - j * 8, 4, 12, '#e2b14a', '#8e7134', 1);
+    }
+    ctx.restore();
+  }
+  if (state.turkey.x > KITCHEN_END) {
+    for (let x = Math.floor(camera / 140) * 140 - 140; x < camera + width + 140; x += 140) {
+      drawTree(ctx, x, 574, 2.15, autumn[Math.floor(sceneHash(x, 123) * 5)]);
+    }
+  }
+  for (let i = 0; i < 3; i += 1) {
+    const x = camera + width * (0.2 + i * 0.36);
+    polygon(ctx, [[x + 90, 135], [x + 128, 135], [x - 80, 580], [x - 200, 580]], 'rgba(255, 219, 144, 0.09)', null);
+  }
+  for (let i = 0; i < 25; i += 1) {
+    const x = camera + sceneHash(i, 155) * width + Math.sin(state.time * 0.35 + i) * 7;
+    const y = 220 + (sceneHash(i, 156) * 280 + state.time * 3) % 280;
+    ellipse(ctx, x, y, 1.2, 1.2, 'rgba(255, 230, 167, 0.6)', 'transparent', 0);
+  }
+}
+
+function drawBarnInterior(ctx, state, width) {
+  const camera = state.cameraX;
+  const left = Math.max(FARM_END, camera - 60);
+  const right = Math.min(BARN_END, camera + width + 60);
+  if (right <= left) return;
+  ctx.save(); ctx.beginPath(); ctx.rect(left, 0, right - left, GROUND_Y); ctx.clip();
+  const wall = ctx.createLinearGradient(0, 150, 0, 610);
+  wall.addColorStop(0, '#633c2b'); wall.addColorStop(1, '#bd7a42');
+  ctx.fillStyle = wall; ctx.fillRect(left, 0, right - left, GROUND_Y);
+  for (let x = Math.floor(left / 52) * 52; x < right + 52; x += 52) {
+    line(ctx, [[x, 0], [x, 574]], '#855333', 3);
+    line(ctx, [[x + 6, 190], [x + 6, 563]], '#c0874a', 1);
+  }
+  for (let x = Math.floor(left / 380) * 380; x < right + 380; x += 380) {
+    // Loft, stall rails, massive framing and a sunlit upper window.
+    rounded(ctx, x + 35, 354, 280, 200, 3, '#704931', COLORS.ink, 4);
+    for (let sx = x + 47; sx < x + 312; sx += 27) rounded(ctx, sx, 389, 12, 161, 2, '#af7a43', COLORS.ink, 2);
+    line(ctx, [[x + 35, 401], [x + 315, 401]], '#e0b16a', 8);
+    drawScenicHayStack(ctx, x + 120, 556, 2.1);
+    drawScenicHayStack(ctx, x + 219, 554, 1.65);
+    rounded(ctx, x + 100, 176, 100, 115, 5, '#ffcf78', '#482c21', 10);
+    line(ctx, [[x + 150, 176], [x + 150, 291]], '#805338', 8);
+    line(ctx, [[x + 100, 232], [x + 200, 232]], '#805338', 7);
+    drawBird(ctx, x + 180, 206, 0.38, '#9d6339');
+    polygon(ctx, [[x + 103, 241], [x + 197, 241], [x + 50, 601], [x - 155, 601]], 'rgba(255, 212, 125, 0.12)', null);
+    rounded(ctx, x, 0, 22, 586, 2, '#593625', '#35251c', 4);
+    line(ctx, [[x + 12, 143], [x + 179, 47], [x + 379, 143]], '#b17a44', 16);
+    line(ctx, [[x + 12, 143], [x + 90, 221]], '#593625', 14);
+    line(ctx, [[x + 280, 117], [x + 280, 223]], '#3e2c22', 4);
+    ctx.save(); ctx.shadowColor = '#ffbd59'; ctx.shadowBlur = 30;
+    rounded(ctx, x + 263, 223, 34, 47, 5, '#ffd077', '#402c20', 5);
+    line(ctx, [[x + 280, 228], [x + 280, 265]], '#b27438', 3);
+    ctx.restore();
+  }
+  for (let i = 0; i < 38; i += 1) {
+    const x = camera + sceneHash(i, 130) * width + Math.sin(state.time * 0.4 + i) * 9;
+    const y = 183 + (sceneHash(i, 131) * 355 + state.time * (3 + i % 4)) % 355;
+    ellipse(ctx, x, y, 1.5, 1.5, 'rgba(255, 225, 162, 0.55)', 'transparent', 0);
+  }
+  rounded(ctx, left - 4, 123, right - left + 8, 26, 2, '#805131', '#3d291e', 5);
+  ctx.restore();
+}
+
+function drawChicken(ctx, x, y, scale = 1, peck = false) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  ellipse(ctx, 0, -10, 15, 10, '#f2dfb6', COLORS.ink, 2.5);
+  ctx.save(); if (peck) { ctx.translate(9, 0); ctx.rotate(0.8); ctx.translate(-9, 0); }
+  ellipse(ctx, 10, -20, 7, 7, '#f2dfb6', COLORS.ink, 2);
+  ellipse(ctx, 12, -22, 1.5, 1.5, COLORS.ink, COLORS.ink, 1);
+  polygon(ctx, [[16, -20], [24, -18], [16, -16]], '#d98235', COLORS.ink, 1.2);
+  ellipse(ctx, 9, -28, 3, 4, '#bd4431', COLORS.ink, 1);
+  ctx.restore();
+  line(ctx, [[-4, -2], [-5, 4], [-10, 4]], COLORS.ink, 2);
+  line(ctx, [[5, -2], [6, 4], [11, 4]], COLORS.ink, 2);
+  ctx.restore();
 }
 
 function isNearGameplayProp(x, state) {
@@ -589,11 +701,20 @@ function drawLongShadows(ctx, state, width) {
 
 function drawAutumnLeaves(ctx, state, width) {
   const colors = ['#c96d36', '#dda344', '#a65a35', '#82904b', '#e9bd57'];
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 17; i += 1) {
     const drift = (state.time * (16 + i * 2) + i * 173) % (width + 90);
     const x = drift - 45;
     const y = 244 + sceneHash(i, 81) * 128 + Math.sin(state.time * 1.4 + i) * 7;
     drawLeaf(ctx, x, y, Math.sin(state.time * 0.7 + i) * 0.45, 0.42 + (i % 3) * 0.08, colors[i % colors.length]);
+  }
+}
+
+function drawAmbientChickens(ctx, state, width) {
+  for (let i = 0; i < 4; i += 1) {
+    const edge = i < 2 ? 48 + i * 62 : width - 130 + (i - 2) * 65;
+    const x = state.cameraX + edge + Math.sin(state.time * 0.45 + i) * 14;
+    const y = 585 + sceneHash(i, 141) * 25;
+    drawChicken(ctx, x, y, 0.72 + (i % 2) * 0.18, Math.sin(state.time * 2 + i) > 0);
   }
 }
 
@@ -610,6 +731,12 @@ function drawGrassBladeStrip(ctx, camera, width) {
 }
 
 function drawForegroundDetail(ctx, camera, width) {
+  for (let cell = Math.floor(camera / 75) * 75 - 75; cell < camera + width + 75; cell += 75) {
+    const x = cell + sceneHash(cell, 150) * 40;
+    const y = 655 + sceneHash(cell, 151) * 52;
+    drawLeaf(ctx, x, y, sceneHash(cell, 152) * 6, 0.65 + sceneHash(cell, 153) * 0.5, ['#b44f2d', '#d68c32', '#e0b447'][Math.floor(sceneHash(cell, 154) * 3)]);
+    polygon(ctx, [[x, 630], [x + 14, 630], [x - 86, 676], [x - 114, 678]], 'rgba(66, 39, 26, 0.10)', null);
+  }
   const step = 40;
   const first = Math.floor(camera / step) * step - step;
   for (let cell = first; cell < camera + width + step; cell += step) {
@@ -767,11 +894,16 @@ export function drawFarmer(ctx, farmer, time = 0) {
   line(ctx, [[x + 18, y + 1], [x + 50, y + 2]], '#b74c36', 4);
   // Arms and a clearly visible, bright steel carving knife.
   line(ctx, [[x + 17, y + 42], [x + 5, y + 58], [x - 4, y + 55]], '#d99a69', 7);
-  line(ctx, [[x + 49, y + 42], [x + 62, y + 27], [x + 72, y + 29]], '#d99a69', 7);
-  rounded(ctx, x + 67, y + 23, 21, 7, 3, '#80502e', COLORS.ink, 2);
-  ctx.beginPath(); ctx.moveTo(x + 84, y + 22); ctx.lineTo(x + 111, y + 17); ctx.lineTo(x + 87, y + 28); ctx.closePath();
-  ctx.fillStyle = '#e9e2cf'; ctx.fill(); ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 3; ctx.stroke();
-  line(ctx, [[x + 89, y + 24], [x + 105, y + 20]], '#8b9291', 2);
+  const throwPose = farmer.presentationThrow;
+  line(ctx, throwPose
+    ? [[x + 49, y + 42], [x + 64, y + 17], [x + 88, y + 1]]
+    : [[x + 49, y + 42], [x + 62, y + 27], [x + 72, y + 29]], '#d99a69', 8);
+  if (!throwPose) {
+    rounded(ctx, x + 67, y + 23, 21, 7, 3, '#80502e', COLORS.ink, 2);
+    ctx.beginPath(); ctx.moveTo(x + 84, y + 22); ctx.lineTo(x + 111, y + 17); ctx.lineTo(x + 87, y + 28); ctx.closePath();
+    ctx.fillStyle = '#e9e2cf'; ctx.fill(); ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 3; ctx.stroke();
+    line(ctx, [[x + 89, y + 24], [x + 105, y + 20]], '#8b9291', 2);
+  } else ellipse(ctx, x + 89, y + 1, 5, 5, '#d99a69', COLORS.ink, 2);
 
   const searching = farmer.mode === 'search' || farmer.mode === 'look' || farmer.mode === 'fallback';
   if (farmer.alert > 0 && !searching) {
@@ -899,11 +1031,21 @@ function drawFlameHazard(ctx, flame, phase, time) {
 }
 
 function drawKnife(ctx, knife) {
-  ctx.save(); ctx.translate(knife.x, knife.y); ctx.rotate(-0.16);
-  rounded(ctx, -4, -3, 14, 8, 3, '#75452c', COLORS.ink, 2);
-  ctx.beginPath(); ctx.moveTo(9, -5); ctx.lineTo(36, -2); ctx.lineTo(10, 2); ctx.closePath();
-  ctx.fillStyle = '#f4f1e4'; ctx.fill(); ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 2; ctx.stroke();
-  line(ctx, [[14, -1], [29, -2]], '#8e9793', 1.5);
+  const scale = knife.presentationScale || 0.58;
+  ctx.save(); ctx.translate(knife.x, knife.y); ctx.rotate(-0.16); ctx.scale(scale, scale);
+  if (knife.presentationScale) {
+    ctx.beginPath(); ctx.moveTo(-70, 34); ctx.quadraticCurveTo(-31, -18, 7, -10);
+    ctx.strokeStyle = 'rgba(255, 235, 184, 0.92)'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-53, 35); ctx.quadraticCurveTo(-23, 1, 2, -3);
+    ctx.strokeStyle = 'rgba(221, 135, 50, 0.9)'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.save(); ctx.shadowColor = '#fff1b7'; ctx.shadowBlur = 13;
+  }
+  rounded(ctx, -8, -6, 24, 12, 4, '#75452c', COLORS.ink, 2.4);
+  for (let i = 0; i < 3; i += 1) line(ctx, [[-3 + i * 5, -5], [-3 + i * 5, 5]], '#d6a36a', 1.2);
+  ctx.beginPath(); ctx.moveTo(13, -9); ctx.lineTo(61, -3); ctx.lineTo(15, 5); ctx.closePath();
+  ctx.fillStyle = '#f8f5e9'; ctx.fill(); ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 2.5; ctx.stroke();
+  line(ctx, [[20, -2], [48, -4]], '#8e9793', 2);
+  if (knife.presentationScale) ctx.restore();
   ctx.restore();
 }
 
@@ -1024,9 +1166,9 @@ export function drawWorld(ctx, state, width, { speech = true } = {}) {
     const a = i * Math.PI * 2 / 9;
     line(ctx, [[width - 105 + Math.cos(a) * 54, 108 + Math.sin(a) * 54], [width - 105 + Math.cos(a) * 68, 108 + Math.sin(a) * 68]], '#ab673a', 3);
   }
-  drawAutumnLeaves(ctx, state, width);
   ctx.save(); ctx.translate(-state.cameraX, 0);
   drawScenery(ctx, state, width);
+  ctx.save(); ctx.translate(state.cameraX, 0); drawAutumnLeaves(ctx, state, width); ctx.restore();
   const groundColors = [
     ['#8e6c3e', '#89934d', '#536038'],
     ['#876347', '#858b4f', '#4f613b'],
@@ -1042,6 +1184,7 @@ export function drawWorld(ctx, state, width, { speech = true } = {}) {
   line(ctx, [[0, GROUND_Y + 13], [FINISH_X + 500, GROUND_Y + 13]], groundColors[2], 3);
   drawLongShadows(ctx, state, width);
   drawGroundDecor(ctx, state, width);
+  drawAmbientChickens(ctx, state, width);
   drawGrassBladeStrip(ctx, state.cameraX, width);
   drawForegroundDetail(ctx, state.cameraX, width);
   if (state.turkey.hidden) drawTurkey(ctx, state.turkey, state.time, { muted: true });
@@ -1069,10 +1212,22 @@ export function drawWorld(ctx, state, width, { speech = true } = {}) {
   }
   for (let x = KITCHEN_END + 120; x < FINISH_X + 470; x += 110) drawTree(ctx, x, GROUND_Y + 12, 1.05, x % 2 ? '#586f45' : '#6f8049');
   drawGate(ctx, FINISH_X - 25);
+  ctx.save();
+  if (state.farmer.presentationScale) {
+    const cx = state.farmer.x + state.farmer.width / 2;
+    const cy = state.farmer.y + state.farmer.height;
+    ctx.translate(cx, cy); ctx.scale(state.farmer.presentationScale, state.farmer.presentationScale); ctx.translate(-cx, -cy);
+  }
   drawFarmer(ctx, state.farmer, state.time);
+  ctx.restore();
   if (!state.turkey.hidden) {
     const kick = state.feedback?.knockback > 0 ? state.feedback.knockback / 0.26 : 0;
     ctx.save(); ctx.translate(-18 * kick, -5 * kick);
+    if (state.turkey.presentationScale) {
+      const cx = state.turkey.x + state.turkey.width / 2;
+      const cy = state.turkey.y + state.turkey.height;
+      ctx.translate(cx, cy); ctx.scale(state.turkey.presentationScale, state.turkey.presentationScale); ctx.translate(-cx, -cy);
+    }
     drawTurkey(ctx, state.turkey, state.time);
     ctx.restore();
   }
@@ -1130,6 +1285,27 @@ export function drawTitle(ctx, state, width) {
   ctx.fillStyle = COLORS.orange; ctx.fillText('THE GREAT', 0, 0);
   ctx.font = '1000 60px Trebuchet MS, sans-serif'; ctx.strokeText('GOBBLE ESCAPE', 0, 64);
   ctx.fillStyle = '#d46e32'; ctx.fillText('GOBBLE ESCAPE', 0, 64);
+  ctx.restore();
+
+  // A painted farmyard vignette inside the existing cover, behind the heroes.
+  ctx.save(); ctx.beginPath(); ctx.rect(width / 2 - 300, 211, 600, 160); ctx.clip();
+  const coverSky = ctx.createLinearGradient(0, 211, 0, 371);
+  coverSky.addColorStop(0, '#edb45f'); coverSky.addColorStop(1, '#f5d88f');
+  ctx.fillStyle = coverSky; ctx.fillRect(width / 2 - 300, 211, 600, 160);
+  for (let i = 0; i < 9; i += 1) drawTree(ctx, width / 2 - 315 + i * 81, 351, 0.85 + i % 3 * 0.12, ['#b64e32', '#d48435', '#dbab43'][i % 3]);
+  drawRedBarn(ctx, width / 2 + 136, 349, 0.52);
+  ctx.fillStyle = '#a3914a'; ctx.fillRect(width / 2 - 300, 348, 600, 28);
+  for (let i = 0; i < 7; i += 1) {
+    const x = width / 2 - 285 + i * 96;
+    line(ctx, [[x, 332], [x + 95, 332]], '#d1a365', 4);
+    line(ctx, [[x, 324], [x, 353]], '#795234', 4);
+    drawGroundPumpkins(ctx, x + 20, 364);
+    drawScenicHayStack(ctx, x + 57, 359, 0.8);
+  }
+  drawChicken(ctx, width / 2 - 226, 364, 0.7);
+  drawChicken(ctx, width / 2 + 227, 366, 0.6);
+  drawBird(ctx, width / 2 - 197, 231, 0.6);
+  for (let i = 0; i < 8; i += 1) drawLeaf(ctx, width / 2 - 270 + i * 76, 243 + i % 3 * 32, i * 0.7 + state.time * 0.3, 0.5, '#b95130');
   ctx.restore();
 
   drawFarmer(ctx, { x: width / 2 - 127, y: 223, runTime: 1.2 }, 0);
