@@ -845,7 +845,13 @@ function drawHidePeek(ctx, cover) {
 
 function drawCorn(ctx, item) {
   ctx.save(); ctx.translate(item.x + item.width / 2, item.y + item.height / 2); ctx.rotate(-0.16);
-  ellipse(ctx, 0, 0, 9, 14, '#f4c64c', COLORS.ink, 3);
+  if (item.golden) { ctx.shadowColor = '#ffe381'; ctx.shadowBlur = 12; }
+  ellipse(ctx, 0, 0, item.golden ? 11 : 9, item.golden ? 17 : 14, item.golden ? '#ffdf65' : '#f4c64c', COLORS.ink, 3);
+  ctx.shadowBlur = 0;
+  if (item.golden) {
+    line(ctx, [[14, -24], [14, -10]], '#fff8d5', 3);
+    line(ctx, [[7, -17], [21, -17]], '#fff8d5', 3);
+  }
   for (let y = -8; y <= 8; y += 7) line(ctx, [[-5, y], [5, y + 1]], '#cf8c32', 2);
   line(ctx, [[-4, 10], [-14, 18], [-3, 16]], '#708047', 4);
   line(ctx, [[3, 10], [14, 17], [7, 15]], '#708047', 4);
@@ -929,7 +935,14 @@ export function drawFarmer(ctx, farmer, time = 0) {
   line(ctx, [[x + 18, y + 1], [x + 50, y + 2]], '#b74c36', 4);
   // Arms and a clearly visible, bright steel carving knife.
   line(ctx, [[x + 17, y + 42], [x + 5, y + 58], [x - 4, y + 55]], '#d99a69', 7);
+  const chopping = farmer.mode === 'decoyChop';
   const throwPose = farmer.presentationThrow;
+  ctx.save();
+  if (chopping) {
+    ctx.translate(x + 49, y + 42);
+    ctx.rotate(-0.6 + Math.sin(time * Math.PI * 2 / 0.32) * 0.8);
+    ctx.translate(-x - 49, -y - 42);
+  }
   line(ctx, throwPose
     ? [[x + 49, y + 42], [x + 64, y + 17], [x + 88, y + 1]]
     : [[x + 49, y + 42], [x + 62, y + 27], [x + 72, y + 29]], '#d99a69', 8);
@@ -940,6 +953,7 @@ export function drawFarmer(ctx, farmer, time = 0) {
     line(ctx, [[x + 89, y + 24], [x + 105, y + 20]], '#8b9291', 2);
   } else ellipse(ctx, x + 89, y + 1, 5, 5, '#d99a69', COLORS.ink, 2);
 
+  ctx.restore();
   const searching = farmer.mode === 'search' || farmer.mode === 'look' || farmer.mode === 'fallback';
   if (farmer.alert > 0 && !searching) {
     const progress = 1 - farmer.alert / 0.68;
@@ -1226,7 +1240,10 @@ export function drawWorld(ctx, state, width, { speech = true, endShot = false, h
   if (state.turkey.hidden) {
     const peekCover = hidePeek && state.course.covers.find((cover) =>
       state.turkey.x >= cover.x && state.turkey.x <= cover.x + cover.width);
-    if (peekCover) drawHidePeek(ctx, peekCover);
+    if (peekCover) {
+      drawHidePeek(ctx, peekCover);
+      drawPoult(ctx, { x: peekCover.x + peekCover.width + 14, y: GROUND_Y - 6, id: 0 }, state.time, 1.25);
+    }
     else drawTurkey(ctx, state.turkey, state.time, { muted: true });
   }
   if (stage === 2) {
@@ -1287,6 +1304,13 @@ export function drawWorld(ctx, state, width, { speech = true, endShot = false, h
     drawTurkey(ctx, state.turkey, state.time);
     ctx.restore();
   }
+  drawDecoy(ctx, state);
+  for (const popup of state.combo.popups) {
+    ctx.save(); ctx.globalAlpha = Math.min(1, popup.time * 4);
+    ctx.font = '1000 25px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
+    ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 5; ctx.strokeText(popup.text, popup.x, popup.y);
+    ctx.fillStyle = '#ffe3a0'; ctx.fillText(popup.text, popup.x, popup.y); ctx.restore();
+  }
   drawNearMiss(ctx, state.feedback?.nearMiss);
   if (speech) drawFarmerSpeech(ctx, state, width);
   drawEscapeBurst(ctx, state);
@@ -1333,7 +1357,7 @@ export function drawTitle(ctx, state, width) {
   ctx.translate(width / 2, 360);
   ctx.scale(uiScale, uiScale);
   ctx.translate(-width / 2, -360);
-  panel(ctx, width, 36, 604);
+  panel(ctx, width, 36, 668);
   ctx.save(); ctx.translate(width / 2, 120); ctx.rotate(-0.018);
   ctx.textAlign = 'center'; ctx.lineJoin = 'round';
   ctx.font = '1000 46px Trebuchet MS, sans-serif';
@@ -1377,46 +1401,27 @@ export function drawTitle(ctx, state, width) {
   ctx.fillStyle = COLORS.ink; ctx.font = 'bold 27px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(tagline, width / 2, 416);
 
-  const features = [
-    'HIDE IN HAY & BARRELS',
-    'DASH PAST DANGER',
-    'DODGE OVENS & KNIVES',
-    '3 STAGES TO THE GATE',
-    'RESCUE THE POULTS',
-  ];
-  let featureFont = 12;
-  let featureWidths;
-  const featurePadding = 12;
-  const featureGap = 4;
-  const featureLimit = Math.min(592, width - 40);
-  while (true) {
-    ctx.font = `bold ${featureFont}px Trebuchet MS, sans-serif`;
-    featureWidths = features.map((feature) => ctx.measureText(feature).width + featurePadding);
-    const rowWidth = featureWidths.reduce((sum, item) => sum + item, 0) + featureGap * (features.length - 1);
-    if (rowWidth <= featureLimit || featureFont <= 9) break;
-    featureFont = Math.max(9, featureFont - 0.5);
-  }
-  const featureTotal = featureWidths.reduce((sum, item) => sum + item, 0) + featureGap * (features.length - 1);
-  let featureX = width / 2 - featureTotal / 2;
-  const featureFills = ['#d89c43', '#d9823f', '#c75a3b', '#718047', '#a56c3e'];
+  const features = ['HIDE IN HAY & BARRELS', 'DASH PAST DANGER', 'COMBO CORN x5',
+    'DROP A DECOY', '3 STAGES TO THE GATE', 'RESCUE THE POULTS'];
   features.forEach((feature, index) => {
-    const pillWidth = featureWidths[index];
-    rounded(ctx, featureX, 439, pillWidth, 29, 10, featureFills[index], COLORS.ink, 2.5);
-    ctx.fillStyle = '#fff4d8'; ctx.font = `bold ${featureFont}px Trebuchet MS, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(feature, featureX + pillWidth / 2, 453.5);
-    featureX += pillWidth + featureGap;
+    const x = width / 2 - 290 + index % 3 * 195;
+    const y = 439 + Math.floor(index / 3) * 32;
+    rounded(ctx, x, y, 190, 27, 9, ['#a56c3e', '#d9823f', '#b87d29', '#a56c3e', '#718047', '#a56c3e'][index], COLORS.ink, 2.5);
+    ctx.fillStyle = '#fff4d8'; ctx.font = 'bold 12px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(feature, x + 95, y + 18);
   });
   ctx.textBaseline = 'alphabetic';
-
   const prompt = Math.floor(state.time * 1.4) % 2 === 0 ? 'CLICK OR PRESS ENTER TO START' : 'CLICK OR PRESS ENTER  ›';
-  ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif'; ctx.fillText(prompt, width / 2, 497);
+  ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif'; ctx.fillText(prompt, width / 2, 524);
   ctx.font = 'bold 18px Trebuchet MS, sans-serif';
-  ctx.fillText('← / → or A / D   RUN', width / 2, 524);
-  ctx.fillText('SPACE or W   JUMP   •   ↓ or S   DUCK / HIDE', width / 2, 554);
-  ctx.fillText('SHIFT   DASH   •   GRAB CORN   •   DODGE THE FARMER', width / 2, 584);
+  ctx.fillText('← / → or A / D   RUN', width / 2, 551);
+  ctx.fillText('SPACE or W   JUMP   •   ↓ or S   DUCK / HIDE', width / 2, 579);
+  ctx.fillText('SHIFT   DASH   •   GRAB CORN   •   DODGE THE FARMER', width / 2, 607);
+  ctx.font = 'bold 16px Trebuchet MS, sans-serif';
+  ctx.fillText('E  DROP A DECOY (15 CORN)', width / 2, 634);
+  ctx.fillText('CHAIN CORN FAST FOR COMBO x5', width / 2, 660);
   ctx.font = 'italic 16px Trebuchet MS, sans-serif';
-  ctx.fillText('Duck behind hay and barrels to disappear!', width / 2, 615);
+  ctx.fillText('Duck behind hay and barrels to disappear!', width / 2, 686);
   ctx.restore();
 }
 
@@ -1445,7 +1450,7 @@ export function drawEnd(ctx, state, width, escaped, { endShot = false } = {}) {
   ctx.translate(width / 2, 360);
   ctx.scale(uiScale, uiScale);
   ctx.translate(-width / 2, -360);
-  panel(ctx, width, 177, 366, escaped ? '#fff0d4' : '#f5dfbd');
+  panel(ctx, width, 177, 400, escaped ? '#fff0d4' : '#f5dfbd');
   ctx.textAlign = 'center'; ctx.lineJoin = 'round';
   ctx.font = '1000 58px Trebuchet MS, sans-serif'; ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 9;
   const title = escaped ? 'ESCAPED!' : 'CAUGHT!';
@@ -1466,15 +1471,26 @@ export function drawEnd(ctx, state, width, escaped, { endShot = false } = {}) {
       ctx.fillStyle = COLORS.ink; ctx.font = 'bold 13px Trebuchet MS, sans-serif';
       ctx.fillText(stage, x + 78, 433);
     });
-    rounded(ctx, width / 2 - 180, 451, 360, 58, 13, '#e8ad3e', COLORS.ink, 4);
+    rounded(ctx, width / 2 - 180, 502, 360, 58, 13, '#e8ad3e', COLORS.ink, 4);
     ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif';
-    ctx.fillText('RUN AGAIN  ·  R', width / 2, 488);
+    ctx.fillText('RUN AGAIN  ·  R', width / 2, 539);
   } else {
     ctx.fillText(`DISTANCE   ${Math.floor(state.turkey.x / 50)} m      STAGE   ${getStage(state.turkey.x).name.toUpperCase()}`, width / 2, 394);
-    rounded(ctx, width / 2 - 180, 425, 360, 58, 13, '#e8ad3e', COLORS.ink, 4);
+    rounded(ctx, width / 2 - 180, 502, 360, 58, 13, '#e8ad3e', COLORS.ink, 4);
     ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif';
-    ctx.fillText('RUN AGAIN  ·  R', width / 2, 462);
+    ctx.fillText('RUN AGAIN  ·  R', width / 2, 539);
   }
+  const feats = [
+    ['POULT SAVER', escaped && state.poultsSaved >= 4],
+    ['COMBO KING', state.combo.reachedFive],
+    ['UNTOUCHED', state.hitsTaken === 0],
+  ];
+  feats.forEach(([name, earned], index) => {
+    const x = width / 2 - 254 + index * 172;
+    rounded(ctx, x, 458, 164, 30, 9, earned ? '#e8ad3e' : '#d1cbc0', earned ? '#9a5d2f' : '#9b968d', 2);
+    ctx.fillStyle = earned ? COLORS.ink : '#79766f'; ctx.font = 'bold 14px Trebuchet MS, sans-serif';
+    ctx.fillText(name, x + 82, 478);
+  });
   ctx.restore();
   if (!escaped && state.farmerSpeech?.text === 'Gotcha, Tom!' && state.farmerSpeech.time > 0) {
     drawSpeechBubble(ctx, 'Gotcha, Tom!', width / 2 - 112, 126, 224, false);
@@ -1486,7 +1502,7 @@ export function getEndButtonBounds(width) {
   const uiScale = Math.min(1, (width - 24) / 640);
   return {
     x: width / 2 - 180 * uiScale,
-    y: 360 + (425 - 360) * uiScale,
+    y: 360 + (502 - 360) * uiScale,
     width: 360 * uiScale,
     height: 58 * uiScale,
   };
@@ -1500,4 +1516,26 @@ export function drawPause(ctx, width) {
   ctx.strokeText('PAUSED', width / 2, 335); ctx.fillText('PAUSED', width / 2, 335);
   ctx.fillStyle = COLORS.ink; ctx.font = 'bold 21px Trebuchet MS, sans-serif';
   ctx.fillText('Press P or Esc to hop back in', width / 2, 404);
+}
+
+function drawDecoy(ctx, state) {
+  const decoy = state.decoy.active;
+  if (decoy) {
+    const { x, y } = decoy;
+    line(ctx, [[x + 24, y], [x + 24, y - 91]], '#80502e', 7);
+    line(ctx, [[x - 17, y - 65], [x + 66, y - 65]], '#80502e', 6);
+    rounded(ctx, x + 5, y - 78, 39, 48, 8, '#b97639', COLORS.ink, 3);
+    for (let i = 0; i < 6; i++) line(ctx, [[x + 9 + i * 6, y - 31], [x + 4 + i * 8, y - 18]], '#e8bd60', 3);
+    ellipse(ctx, x + 24, y - 94, 19, 19, '#e8bd60', COLORS.ink, 3);
+    line(ctx, [[x + 15, y - 98], [x + 20, y - 92], [x + 15, y - 92], [x + 20, y - 98]], COLORS.ink, 2);
+    line(ctx, [[x + 29, y - 98], [x + 34, y - 92], [x + 29, y - 92], [x + 34, y - 98]], COLORS.ink, 2);
+    line(ctx, [[x + 16, y - 85], [x + 32, y - 85]], COLORS.ink, 2);
+    rounded(ctx, x - 4, y - 116, 57, 10, 4, '#d59a38', COLORS.ink, 3);
+    rounded(ctx, x + 8, y - 132, 30, 18, 5, '#d59a38', COLORS.ink, 3);
+    drawCorn(ctx, { x: x + 11, y: y - 70, width: 25, height: 29 });
+  }
+  for (const p of state.decoy.straw) {
+    ctx.save(); ctx.globalAlpha = Math.min(1, p.time * 4);
+    line(ctx, [[p.x, p.y], [p.x + p.vx * 0.06, p.y - 6]], '#f6d77b', 3); ctx.restore();
+  }
 }

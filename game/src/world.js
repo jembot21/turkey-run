@@ -1,3 +1,5 @@
+import { createCombo, tickCombo, collectCorn, endCombo } from './combo.js';
+import { createDecoySystem, dropDecoy, updateDecoy, tickStraw, burstStraw } from './decoy.js';
 import { createTurkey, GROUND_Y, TURKEY_HEIGHT, TURKEY_WIDTH, updateTurkey } from './turkey.js';
 import {
   createFeedback,
@@ -77,6 +79,7 @@ function makeCourse() {
   }
   poult(2, 4400); poult(2, 6330);
 
+  for (const x of [780, 1760, 2700, 3800, 4800, 6080]) corn.find((item) => item.x === x).golden = true;
   return { platforms, fences, covers, mud, corn, scenery, flames, poults };
 }
 
@@ -115,6 +118,9 @@ export function createWorld() {
     turkey,
     farmer,
     score: 0,
+    combo: createCombo(),
+    decoy: createDecoySystem(),
+    hitsTaken: 0,
     lives: 3,
     time: 0,
     cameraX: 0,
@@ -153,6 +159,9 @@ export function createWorld() {
     turkey.x = 245;
     Object.assign(farmer, makeFarmer());
     state.score = 0;
+    state.combo = createCombo();
+    state.decoy = createDecoySystem();
+    state.hitsTaken = 0;
     state.lives = 3;
     state.time = 0;
     state.cameraX = 0;
@@ -208,11 +217,15 @@ export function createWorld() {
     state.knives.push({ x: 3235, y: 432, startX: 3160, startY: 473,
       targetX: 3445, targetY: 602, time: 0.42, duration: 1, width: 35, height: 13, presentationScale: 1.9 });
     stagePoults(3, 140, 100);
+    for (let i = 0; i < 3; i++) collectCorn(state.combo, { x: turkey.x + 40, y: 438 });
+    state.combo.popups.splice(0, 2);
+    state.combo.remaining = 1.5;
+    course.corn.find((item) => item.x === 3380).collected = true;
   }
 
   function setupHideShot() {
     reset();
-    turkey.x = 1515;
+    turkey.x = 3505;
     turkey.y = GROUND_Y - 39;
     turkey.height = 39;
     turkey.grounded = true;
@@ -220,17 +233,15 @@ export function createWorld() {
     turkey.hidden = true;
     turkey.stamina = 76;
     turkey.runTime = 2.3;
-    farmer.x = 1370;
-    farmer.runTime = 1.5;
-    farmer.lastSeenX = turkey.x;
-    farmer.mode = 'look';
-    farmer.searchTime = 0.8;
+    farmer.x = 3040;
+    farmer.mode = 'decoyChop';
     farmer.wasVisible = false;
-    farmer.alert = 0;
     state.score = 40;
     state.time = 2.4;
-    state.cameraX = turkey.x - 350;
-    state.farmerSpeech = { text: "Where'd that bird go?", time: 1.7 };
+    state.cameraX = turkey.x - 850;
+    state.decoy.active = { x: 3116, y: GROUND_Y, hacking: true, remaining: 0.9, chopClock: 0.2 };
+    burstStraw(state.decoy, state.decoy.active);
+    tickStraw(state.decoy, 0.12);
   }
 
   function setupEndShot() {
@@ -241,6 +252,8 @@ export function createWorld() {
     farmer.runTime = 13.4;
     state.score = 230;
     state.lives = 2;
+    state.hitsTaken = 1;
+    state.combo.reachedFive = true;
     state.time = 48;
     state.cameraX = Math.max(0, FINISH_X - 690);
     state.escaped = true;
@@ -392,6 +405,8 @@ export function createWorld() {
 
   function hitTurkey(kind) {
     if (turkey.hidden || turkey.invincible > 0 || state.gameOver) return false;
+    state.hitsTaken += 1;
+    endCombo(state.combo);
     const panickingPoult = loseLastPoult();
     state.lives -= 1;
     state.hitKind = kind;
@@ -448,6 +463,8 @@ export function createWorld() {
   function step(dt, controls) {
     if (state.escaped || state.gameOver) return;
     tickFeedback(state.feedback, dt);
+    tickCombo(state.combo, dt);
+    tickStraw(state.decoy, dt);
     if (state.farmerSpeech) {
       state.farmerSpeech.time = Math.max(0, state.farmerSpeech.time - dt);
       if (state.farmerSpeech.time === 0) state.farmerSpeech = null;
@@ -469,7 +486,9 @@ export function createWorld() {
       const tips = ['Jump the feed sacks and watch for the faster farmer.', 'Oven flames glow before they burst. Watch the farmer’s knife!'];
       state.stageIntro = { name: STAGE_NAMES[newStage], tip: tips[newStage - 1], time: 2.65 };
     }
-    updateFarmer(dt);
+    if (controls.decoyPressed) dropDecoy(state, world.emit);
+    const distracted = updateDecoy(state, dt, world.emit);
+    if (!distracted) updateFarmer(dt);
     updateKnives(dt);
 
     for (const item of course.corn) {
@@ -478,7 +497,7 @@ export function createWorld() {
       const hitY = turkey.y + turkey.height > item.y && turkey.y < item.y + item.height;
       if (hitX && hitY) {
         item.collected = true;
-        state.score += 10;
+        state.score += collectCorn(state.combo, item);
         world.emit('corn');
       }
     }
@@ -499,7 +518,7 @@ export function createWorld() {
       }
     }
 
-    if (!turkey.hidden && turkey.invincible === 0 && turkey.x - (farmer.x + farmer.width) < 6) hitTurkey('farmer');
+    if (!distracted && !turkey.hidden && turkey.invincible === 0 && turkey.x - (farmer.x + farmer.width) < 6) hitTurkey('farmer');
 
     if (turkey.x >= FINISH_X && !state.gameOver) {
       state.escaped = true;

@@ -3,7 +3,8 @@ const RIGHT = new Set(['ArrowRight', 'KeyD']);
 const JUMP = new Set(['Space', 'KeyW', 'ArrowUp']);
 const DUCK = new Set(['ArrowDown', 'KeyS']);
 const DASH = new Set(['ShiftLeft', 'ShiftRight']);
-const CONTROL_CODES = new Set([...LEFT, ...RIGHT, ...JUMP, ...DUCK, ...DASH, 'Enter']);
+const DECOY = new Set(['KeyE']);
+const CONTROL_CODES = new Set([...LEFT, ...RIGHT, ...JUMP, ...DUCK, ...DASH, ...DECOY, 'Enter']);
 
 export function createInput(canvas) {
   const held = new Set();
@@ -41,4 +42,4 @@ export function createInput(canvas) {
   };
 }
 
-export const INPUT_CODES = { JUMP, DASH, DUCK };
+export const INPUT_CODES = { JUMP, DASH, DUCK, DECOY };

@@ -69,6 +69,7 @@ function controls() {
     duckHeld: input.held(INPUT_CODES.DUCK),
     jumpPressed: input.takePress(INPUT_CODES.JUMP),
     dashPressed: input.takePress(INPUT_CODES.DASH),
+    decoyPressed: input.takePress(INPUT_CODES.DECOY),
   };
 }
 
@@ -104,7 +105,7 @@ function draw() {
       poults: shot !== 'hide',
       followersOnly: shot === 'play',
     });
-    muteButton = drawHUD(ctx, state, viewWidth, sound.isMuted(), { showPoultCounter: shot !== 'hide' });
+    muteButton = drawHUD(ctx, state, viewWidth, sound.isMuted(), { showPoultCounter: shot !== 'hide', showDepth: shot !== 'hide' });
     if (screen === 'paused') drawPause(ctx, viewWidth);
   }
   window.__gameSnapshot = {
@@ -114,6 +115,9 @@ function draw() {
     distance: Math.floor(state.turkey.x / 50),
     stage: getStage(state.turkey.x).name,
     escaped: state.escaped,
+    combo: { multiplier: state.combo.multiplier, remaining: state.combo.remaining, reachedFive: state.combo.reachedFive },
+    decoyActive: Boolean(state.decoy.active),
+    hitsTaken: state.hitsTaken,
     poults: state.poults.filter((poult) => poult.status === 'following').length,
   };
 }
@@ -194,7 +198,7 @@ if (shot === 'end') {
   } else if (shot === 'hide') {
     world.setupHideShot();
     state.viewWidth = viewWidth;
-    state.cameraX = Math.max(0, Math.min(FINISH_X - viewWidth, state.turkey.x - 350));
+    state.cameraX = Math.max(0, Math.min(FINISH_X - viewWidth, state.turkey.x - Math.min(850, viewWidth * 0.78)));
     screen = 'playing';
   }
   let painted = 0;

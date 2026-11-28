@@ -1,3 +1,5 @@
+import { COMBO_WINDOW } from './combo.js';
+import { DECOY_COST } from './decoy.js';
 import { COLORS, drawPoult } from './art.js';
 import { FINISH_X, getStage } from './world.js';
 
@@ -21,7 +23,7 @@ function label(ctx, text, x, y, size = 15, align = 'left', color = COLORS.ink) {
 
 function farmerReadout(farmer) {
   const searching = ['search', 'look', 'fallback'].includes(farmer.mode);
-  return `JED: ${searching ? 'SEARCHING' : 'CHASE'}`;
+  return `JED: ${farmer.mode.startsWith('decoy') ? 'DECOY' : searching ? 'SEARCHING' : 'CHASE'}`;
 }
 
 function drawPoultCounter(ctx, state, x, y, compact = false) {
@@ -30,7 +32,7 @@ function drawPoultCounter(ctx, state, x, y, compact = false) {
   label(ctx, `POULTS ${count}/6`, x + (compact ? 11 : 14), y, compact ? 10 : 12);
 }
 
-export function drawHUD(ctx, state, width, muted, { showPoultCounter = true } = {}) {
+export function drawHUD(ctx, state, width, muted, { showPoultCounter = true, showDepth = true } = {}) {
   const turkey = state.turkey;
   const distance = Math.max(0, Math.floor(turkey.x / 50));
   const stage = getStage(turkey.x);
@@ -80,9 +82,22 @@ export function drawHUD(ctx, state, width, muted, { showPoultCounter = true } = 
     label(ctx, muted ? '♪ OFF' : '♪ ON', muteButton.x + muteButton.width / 2, muteButton.y + 25, 14, 'center');
   }
 
+  if (showDepth && state.combo.remaining > 0) {
+    const x = compact ? 14 : 175;
+    const y = compact ? 202 : 94;
+    roundBox(ctx, x, y, 112, 39, '#f6c04d');
+    label(ctx, `COMBO x${state.combo.multiplier}`, x + 56, y + 23, 14, 'center');
+    ctx.fillStyle = '#b8833c'; ctx.fillRect(x + 9, y + 30, 94, 3);
+    ctx.fillStyle = '#fff4d8'; ctx.fillRect(x + 9, y + 30, 94 * state.combo.remaining / COMBO_WINDOW, 3);
+  }
+  if (showDepth && state.score >= DECOY_COST && !state.decoy.active) {
+    const y = compact ? 247 : 145;
+    roundBox(ctx, compact ? 14 : 25, y, 103, 26, '#f2d39c');
+    label(ctx, 'E: DECOY', compact ? 65 : 76, y + 18, 12, 'center');
+  }
   if (turkey.hidden) {
-    roundBox(ctx, width / 2 - 86, compact ? 210 : 164, 172, 43, '#59693d');
-    label(ctx, 'HIDDEN', width / 2, compact ? 239 : 193, 23, 'center', '#fff4d8');
+    roundBox(ctx, width / 2 - 86, compact && showDepth ? 284 : compact ? 210 : 164, 172, 43, '#59693d');
+    label(ctx, 'HIDDEN', width / 2, compact && showDepth ? 313 : compact ? 239 : 193, 23, 'center', '#fff4d8');
   }
 
   return muteButton;

@@ -43,6 +43,11 @@ export function createSound() {
   function play(name) {
     if (!context || muted) return;
     if (name === 'jump') tone(245, 0.12, 'triangle', 0.55, 440);
+    else if (name === 'decoyDrop') tone(110, 0.16, 'triangle', 0.4, 48);
+    else if (name === 'decoyChop') {
+      tone(180, 0.09, 'sawtooth', 0.25, 55);
+      tone(480, 0.045, 'triangle', 0.18, 160);
+    }
     else if (name === 'corn') {
       tone(660, 0.11, 'sine', 0.55, 790);
       tone(880, 0.14, 'sine', 0.38, 990, 0.07);
