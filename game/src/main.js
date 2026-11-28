@@ -1,134 +1,207 @@
-// Boot and the one loop: input is read every frame, the world advances in fixed 1/60 s steps
-// (several in a slow frame, none in a fast one), and the renderer paints what is there. The game
-// moves between four screens: title, play, paused and game over.
-//
-// ?seed=N fixes the falling pattern. ?shot=start|play|end (with &seed=N) stages that scene
-// instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, LIVES, STEP } from './config.js';
-import { createRandom } from './random.js';
-import { createWorld, EVENT_HIT, EVENT_OVER } from './world.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
-import { stageShot } from './shots.js';
+import { createInput, INPUT_CODES } from './input.js';
+import { createWorld, VIEW_HEIGHT, FINISH_X, getStage } from './world.js';
+import { drawEnd, drawTitle, drawWorld, drawPause, getEndButtonBounds } from './art.js';
+import { drawHUD } from './hud.js';
+import { createSound } from './sound.js';
 
-/** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
-const MAX_FRAME = 0.25;
-
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
-
+const STEP = 1 / 60;
 const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d', { alpha: false });
 const status = document.getElementById('status');
-const world = createWorld(createRandom(seed));
-const renderer = createRenderer(canvas);
+const input = createInput(canvas);
+const sound = createSound();
+const world = createWorld();
+const state = world.state;
+let screen = 'title';
+let scale = 1;
+let viewWidth = 1280;
+let muteButton = null;
+let accumulator = 0;
+let last = performance.now();
+let lastStage = 0;
+let hiddenBefore = false;
 
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const ratio = Math.min(2, Math.max(1, devicePixelRatio || 1));
+  scale = Math.max(0.1, rect.height / VIEW_HEIGHT);
+  const w = Math.max(1, Math.round(rect.width * ratio));
+  const h = Math.max(1, Math.round(rect.height * ratio));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
   }
+  ctx.setTransform(scale * ratio, 0, 0, scale * ratio, 0, 0);
+  viewWidth = rect.width / scale;
+  state.viewWidth = viewWidth;
+  state.cameraX = Math.max(0, Math.min(FINISH_X - viewWidth, state.turkey.x - Math.min(350, viewWidth * 0.75)));
+}
+window.addEventListener('resize', resize);
+resize();
+
+function announce(text) { status.textContent = text; }
+
+function startGame() {
+  world.reset();
+  screen = 'playing';
+  accumulator = 0;
+  lastStage = 0;
+  hiddenBefore = false;
+  input.clearPresses();
+  announce('Farmyard. Run right, jump fences, hide behind hay and collect corn.');
 }
 
-function saveBest(value) {
-  try {
-    window.localStorage.setItem(BEST_KEY, String(value));
-  } catch {
-    // Storage can be off (private windows): the best score then lasts this visit only.
-  }
-}
-
-function runShot(name) {
-  const scene = stageShot(name, world);
-  let painted = 0;
-  function paint() {
-    renderer.draw(world.state, scene.screen, scene.best);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  requestAnimationFrame(paint);
-}
-
-function runGame() {
-  const input = createInput(canvas);
-  let screen = SCREEN_TITLE;
-  let best = readBest();
-  let accumulator = 0;
-  let last = performance.now();
-
-  // Screen readers (and anyone watching the page's text) hear the screen changes and each hit.
-  function announce(message) {
-    status.textContent = message;
-  }
-
-  function startGame() {
-    world.reset();
+function togglePause() {
+  if (screen === 'playing') {
+    screen = 'paused';
     accumulator = 0;
-    screen = SCREEN_PLAY;
-    announce(`Playing. ${LIVES} lives.`);
+    announce('Paused. Press P or Escape to continue.');
+  } else if (screen === 'paused') {
+    screen = 'playing';
+    last = performance.now();
+    announce('Back in the chase.');
   }
+}
 
-  function endGame() {
-    screen = SCREEN_OVER;
-    if (world.state.score > best) {
-      best = world.state.score;
-      saveBest(best);
+function controls() {
+  return {
+    direction: input.direction(),
+    duckHeld: input.held(INPUT_CODES.DUCK),
+    jumpPressed: input.takePress(INPUT_CODES.JUMP),
+    dashPressed: input.takePress(INPUT_CODES.DASH),
+  };
+}
+
+function inEndButton(x, y) {
+  const button = getEndButtonBounds(viewWidth);
+  return x >= button.x && x <= button.x + button.width && y >= button.y && y <= button.y + button.height;
+}
+
+function clicks() {
+  for (const click of input.takeClicks()) {
+    const x = click.x / scale;
+    const y = click.y / scale;
+    if (screen === 'title') startGame();
+    else if ((screen === 'over' || screen === 'escaped') && inEndButton(x, y)) startGame();
+    else if (screen === 'playing' && muteButton
+      && x >= muteButton.x && x <= muteButton.x + muteButton.width
+      && y >= muteButton.y && y <= muteButton.y + muteButton.height) {
+      const muted = sound.toggleMute();
+      announce(muted ? 'Sound muted.' : 'Sound on.');
     }
-    announce(`Game over. Score ${world.state.score}. Best ${best}.`);
   }
+}
 
-  function handleActions() {
-    const actions = input.takeActions();
-    if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
-    else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
-      screen = SCREEN_PAUSED;
-      announce('Paused.');
-    } else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && screen === SCREEN_PAUSED) {
-      screen = SCREEN_PLAY;
-      announce('Playing.');
-    }
+function draw() {
+  const ratio = Math.min(2, Math.max(1, devicePixelRatio || 1));
+  ctx.setTransform(scale * ratio, 0, 0, scale * ratio, 0, 0);
+  if (screen === 'title') drawTitle(ctx, state, viewWidth);
+  else if (screen === 'over') drawEnd(ctx, state, viewWidth, false);
+  else if (screen === 'escaped') drawEnd(ctx, state, viewWidth, true);
+  else {
+    drawWorld(ctx, state, viewWidth);
+    muteButton = drawHUD(ctx, state, viewWidth, sound.isMuted());
+    if (screen === 'paused') drawPause(ctx, viewWidth);
   }
+  window.__gameSnapshot = {
+    screen,
+    score: state.score,
+    lives: state.lives,
+    distance: Math.floor(state.turkey.x / 50),
+    stage: getStage(state.turkey.x).name,
+    escaped: state.escaped,
+  };
+}
 
-  function step() {
-    if (screen === SCREEN_TITLE) {
-      world.step(STEP, 0, true);
-      return;
-    }
-    const events = world.step(STEP, input.direction(), false);
-    if (events & EVENT_OVER) endGame();
-    else if (events & EVENT_HIT) announce(world.state.lives === 1 ? 'Hit. 1 life left.' : `Hit. ${world.state.lives} lives left.`);
-  }
+function drainSoundEvents() {
+  for (const name of world.takeSoundEvents()) sound.play(name);
+}
 
-  function frame(now) {
-    requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    handleActions();
-    if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
-      while (accumulator >= STEP && (screen === SCREEN_TITLE || screen === SCREEN_PLAY)) {
-        step();
-        accumulator -= STEP;
+function frame(now) {
+  if (screen === 'playing') {
+    accumulator += Math.min((now - last) / 1000, 0.25);
+    while (accumulator >= STEP && screen === 'playing') {
+      world.step(STEP, controls());
+      drainSoundEvents();
+      sound.update(STEP);
+      accumulator -= STEP;
+      const stage = getStage(state.turkey.x).index;
+      if (stage !== lastStage) {
+        lastStage = stage;
+        announce(`${getStage(state.turkey.x).name}. ${stage === 2 ? 'Look for a glow before every oven flame.' : 'Keep running to the forest gate.'}`);
       }
-    } else {
-      accumulator = 0;
+      if (state.turkey.hidden && !hiddenBefore) announce('HIDDEN. The farmer lost your trail.');
+      if (!state.turkey.hidden && hiddenBefore) announce('Out of hiding. The farmer sees you again.');
+      hiddenBefore = state.turkey.hidden;
+      if (state.gameOver) {
+        screen = 'over';
+        announce('Caught. Press R or use Run Again to restart.');
+      } else if (state.escaped) {
+        screen = 'escaped';
+        announce('Escaped to the forest!');
+      }
     }
-    renderer.draw(world.state, screen, best);
-  }
-
-  // Leaving the tab pauses a running game rather than letting knives fall unseen.
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && screen === SCREEN_PLAY) {
-      screen = SCREEN_PAUSED;
-      announce('Paused.');
-    }
-  });
-
-  announce('Turkey Dodge. Press Space or click to start.');
+  } else accumulator = 0;
+  last = now;
+  draw();
   requestAnimationFrame(frame);
 }
 
-if (shot) runShot(shot);
-else runGame();
+const shot = new URLSearchParams(location.search).get('shot');
+if (shot === 'end') {
+  world.setupEndShot();
+  state.viewWidth = viewWidth;
+  screen = 'escaped';
+  draw();
+  draw();
+  window.__shotState = { screen, escaped: state.escaped, score: state.score };
+  window.__shotReady = true;
+} else if (shot === 'play' || shot === 'start' || shot === 'title') {
+  if (shot === 'play') {
+    world.setupShot();
+    state.farmer.x = 925;
+    state.viewWidth = viewWidth;
+    state.cameraX = Math.max(0, state.turkey.x - Math.min(350, viewWidth * 0.72));
+    screen = 'playing';
+  }
+  let painted = 0;
+  function paintShot() {
+    draw();
+    painted += 1;
+    if (painted < 2) requestAnimationFrame(paintShot);
+    else {
+      window.__shotState = { screen, escaped: state.escaped, score: state.score };
+      window.__shotReady = true;
+    }
+  }
+  requestAnimationFrame(paintShot);
+} else requestAnimationFrame(frame);
+
+window.addEventListener('keydown', (event) => {
+  sound.unlock();
+  if (event.code === 'KeyM' && !event.repeat) {
+    const muted = sound.toggleMute();
+    announce(muted ? 'Sound muted.' : 'Sound on.');
+    return;
+  }
+  if ((event.code === 'KeyP' || event.code === 'Escape') && !event.repeat) {
+    if (screen === 'playing' || screen === 'paused') {
+      event.preventDefault();
+      togglePause();
+      return;
+    }
+  }
+  if (['Enter', 'Space', 'KeyR'].includes(event.code) && ['title', 'over', 'escaped'].includes(screen)) {
+    if (event.code === 'KeyR' && screen === 'title') return;
+    event.preventDefault();
+    startGame();
+  }
+});
+window.addEventListener('pointerdown', () => sound.unlock());
+window.addEventListener('pointerdown', clicks);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    accumulator = 0;
+    last = performance.now();
+  }
+});
