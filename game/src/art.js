@@ -808,6 +808,19 @@ function drawMud(ctx, patch) {
   ellipse(ctx, patch.x + patch.width * 0.67, GROUND_Y - 10, 14, 4, '#bd8056', 'transparent', 0);
 }
 
+// Screenshot-only joke: the foreground cover masks the rest of Tom.
+function drawHidePeek(ctx, cover) {
+  const top = GROUND_Y - cover.height + 5;
+  for (let i = 0; i < 5; i += 1) {
+    ctx.save(); ctx.translate(cover.x + 32, top + 3); ctx.rotate(-0.78 + i * 0.38);
+    ellipse(ctx, -12, -3, 14, 26, ['#a84e2a', '#d36b35', '#e9a63f', '#b55a30', '#efc25e'][i], COLORS.ink, 3, -0.24);
+    ctx.restore();
+  }
+  ellipse(ctx, cover.x + 51, top + 4, 17, 18, '#c87c43', COLORS.ink, 4);
+  ellipse(ctx, cover.x + 57, top - 6, 3.5, 4, '#fff5df', COLORS.ink, 2);
+  ellipse(ctx, cover.x + 58, top - 6, 1.5, 2, COLORS.ink, COLORS.ink, 1);
+}
+
 function drawCorn(ctx, item) {
   ctx.save(); ctx.translate(item.x + item.width / 2, item.y + item.height / 2); ctx.rotate(-0.16);
   ellipse(ctx, 0, 0, 9, 14, '#f4c64c', COLORS.ink, 3);
@@ -1144,7 +1157,7 @@ function drawFeedbackOverlay(ctx, state, width) {
   }
 }
 
-export function drawWorld(ctx, state, width, { speech = true, endShot = false } = {}) {
+export function drawWorld(ctx, state, width, { speech = true, endShot = false, hidePeek = false } = {}) {
   const shake = feedbackShake(state.feedback);
   ctx.save(); ctx.translate(shake.x, shake.y);
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y + 30);
@@ -1174,20 +1187,26 @@ export function drawWorld(ctx, state, width, { speech = true, endShot = false } 
     ['#876347', '#858b4f', '#4f613b'],
     ['#785345', '#927a50', '#504c39'],
   ][stage];
-  ctx.fillStyle = groundColors[0]; ctx.fillRect(0, GROUND_Y, FINISH_X + 500, 100);
-  ctx.fillStyle = groundColors[1]; ctx.fillRect(0, GROUND_Y, FINISH_X + 500, 14);
+  const groundEnd = endShot ? Math.max(FINISH_X + 500, state.cameraX + width + 100) : FINISH_X + 500;
+  ctx.fillStyle = groundColors[0]; ctx.fillRect(0, GROUND_Y, groundEnd, 100);
+  ctx.fillStyle = groundColors[1]; ctx.fillRect(0, GROUND_Y, groundEnd, 14);
   const groundLight = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 72);
   groundLight.addColorStop(0, 'rgba(255, 213, 128, 0.16)');
   groundLight.addColorStop(0.7, 'rgba(244, 176, 85, 0.035)');
   groundLight.addColorStop(1, 'rgba(244, 176, 85, 0)');
-  ctx.fillStyle = groundLight; ctx.fillRect(0, GROUND_Y, FINISH_X + 500, 80);
-  line(ctx, [[0, GROUND_Y + 13], [FINISH_X + 500, GROUND_Y + 13]], groundColors[2], 3);
+  ctx.fillStyle = groundLight; ctx.fillRect(0, GROUND_Y, groundEnd, 80);
+  line(ctx, [[0, GROUND_Y + 13], [groundEnd, GROUND_Y + 13]], groundColors[2], 3);
   drawLongShadows(ctx, state, width);
   drawGroundDecor(ctx, state, width);
   drawAmbientChickens(ctx, state, width);
   drawGrassBladeStrip(ctx, state.cameraX, width);
   drawForegroundDetail(ctx, state.cameraX, width);
-  if (state.turkey.hidden) drawTurkey(ctx, state.turkey, state.time, { muted: true });
+  if (state.turkey.hidden) {
+    const peekCover = hidePeek && state.course.covers.find((cover) =>
+      state.turkey.x >= cover.x && state.turkey.x <= cover.x + cover.width);
+    if (peekCover) drawHidePeek(ctx, peekCover);
+    else drawTurkey(ctx, state.turkey, state.time, { muted: true });
+  }
   if (stage === 2) {
     for (let x = Math.floor(Math.max(state.cameraX, BARN_END) / 96) * 96; x < state.cameraX + width + 96; x += 96) {
       line(ctx, [[x, GROUND_Y + 15], [x + 17, GROUND_Y + 100]], '#755a45', 2);
@@ -1308,7 +1327,10 @@ export function drawTitle(ctx, state, width) {
   for (let i = 0; i < 8; i += 1) drawLeaf(ctx, width / 2 - 270 + i * 76, 243 + i % 3 * 32, i * 0.7 + state.time * 0.3, 0.5, '#b95130');
   ctx.restore();
 
+  // Keep the banner actor below the headline; clip away his alert tell.
+  ctx.save(); ctx.beginPath(); ctx.rect(width / 2 - 300, 207, 600, 164); ctx.clip();
   drawFarmer(ctx, { x: width / 2 - 127, y: 223, runTime: 1.2 }, 0);
+  ctx.restore();
   drawTurkey(ctx, { x: width / 2 + 16, y: 249, grounded: true, ducking: false, runTime: 1.5, invincible: 0, width: 70, height: 62 }, 0);
   const tagline = 'DINNER IS CHASING YOU!';
   ctx.fillStyle = COLORS.ink; ctx.font = 'bold 27px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
@@ -1389,9 +1411,20 @@ export function drawEnd(ctx, state, width, escaped, { endShot = false } = {}) {
   ctx.fillStyle = COLORS.ink; ctx.font = 'bold 25px Trebuchet MS, sans-serif';
   ctx.fillText(escaped ? 'You made it to the forest!' : 'The farmer caught up this time.', width / 2, 319);
   ctx.font = 'bold 22px Trebuchet MS, sans-serif';
-  ctx.fillText(`FINAL SCORE   ${state.score}`, width / 2, 361);
+  ctx.fillText(`FINAL SCORE   ${state.score}`, width / 2, escaped ? 351 : 361);
   ctx.font = 'bold 19px Trebuchet MS, sans-serif';
-  ctx.fillText(`DISTANCE   ${Math.floor(state.turkey.x / 50)} m      STAGE   ${getStage(state.turkey.x).name.toUpperCase()}`, width / 2, 394);
+  if (escaped) {
+    ctx.fillText(`DISTANCE   ${Math.floor(state.turkey.x / 50)} m`, width / 2, 380);
+    ['FARMYARD', 'BARN', 'KITCHEN'].forEach((stage, index) => {
+      const x = width / 2 - 206 + index * 140;
+      rounded(ctx, x, 393, 132, 25, 7, '#fff4d8', '#bd773d', 2);
+      line(ctx, [[x + 10, 405], [x + 14, 409], [x + 21, 401]], '#9a5d2f', 2.5);
+      ctx.fillStyle = COLORS.ink; ctx.font = 'bold 13px Trebuchet MS, sans-serif';
+      ctx.fillText(stage, x + 78, 410);
+    });
+  } else {
+    ctx.fillText(`DISTANCE   ${Math.floor(state.turkey.x / 50)} m      STAGE   ${getStage(state.turkey.x).name.toUpperCase()}`, width / 2, 394);
+  }
   rounded(ctx, width / 2 - 180, 425, 360, 58, 13, '#e8ad3e', COLORS.ink, 4);
   ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif';
   ctx.fillText('RUN AGAIN  ·  R', width / 2, 462);

@@ -99,7 +99,7 @@ function draw() {
   else if (screen === 'over') drawEnd(ctx, state, viewWidth, false);
   else if (screen === 'escaped') drawEnd(ctx, state, viewWidth, true, { endShot: shot === 'end' });
   else {
-    drawWorld(ctx, state, viewWidth);
+    drawWorld(ctx, state, viewWidth, { hidePeek: shot === 'hide' });
     muteButton = drawHUD(ctx, state, viewWidth, sound.isMuted());
     if (screen === 'paused') drawPause(ctx, viewWidth);
   }
