@@ -48,6 +48,10 @@ export function createSound() {
       tone(880, 0.14, 'sine', 0.38, 990, 0.07);
     } else if (name === 'dash') tone(310, 0.25, 'sawtooth', 0.25, 75);
     else if (name === 'knife') tone(520, 0.22, 'triangle', 0.28, 230);
+    else if (name === 'spotted') {
+      tone(880, 0.11, 'square', 0.44, 620);
+      tone(1180, 0.16, 'triangle', 0.32, 890, 0.045);
+    }
     else if (name === 'hit') {
       tone(145, 0.3, 'sawtooth', 0.6, 55);
       tone(75, 0.21, 'sine', 0.55, 42, 0.06);

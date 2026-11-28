@@ -117,31 +117,52 @@ function drainSoundEvents() {
   for (const name of world.takeSoundEvents()) sound.play(name);
 }
 
+function resolveRunEnd() {
+  if (state.gameOver) {
+    screen = 'over';
+    announce('Caught. Press R or use Run Again to restart.');
+  } else if (state.escaped) {
+    screen = 'escaped';
+    announce('Escaped to the forest!');
+  }
+}
+
 function frame(now) {
+  const elapsed = Math.min(Math.max(0, (now - last) / 1000), 0.25);
   if (screen === 'playing') {
-    accumulator += Math.min((now - last) / 1000, 0.25);
-    while (accumulator >= STEP && screen === 'playing') {
-      world.step(STEP, controls());
-      drainSoundEvents();
-      sound.update(STEP);
-      accumulator -= STEP;
-      const stage = getStage(state.turkey.x).index;
-      if (stage !== lastStage) {
-        lastStage = stage;
-        announce(`${getStage(state.turkey.x).name}. ${stage === 2 ? 'Look for a glow before every oven flame.' : 'Keep running to the forest gate.'}`);
+    if (state.hitStop > 0) {
+      state.hitStop = Math.max(0, state.hitStop - elapsed);
+      accumulator = 0;
+      if (state.hitStop === 0) {
+        world.releaseHitStop();
+        resolveRunEnd();
       }
-      if (state.turkey.hidden && !hiddenBefore) announce('HIDDEN. The farmer lost your trail.');
-      if (!state.turkey.hidden && hiddenBefore) announce('Out of hiding. The farmer sees you again.');
-      hiddenBefore = state.turkey.hidden;
-      if (state.gameOver) {
-        screen = 'over';
-        announce('Caught. Press R or use Run Again to restart.');
-      } else if (state.escaped) {
-        screen = 'escaped';
-        announce('Escaped to the forest!');
+    } else {
+      accumulator += elapsed;
+      while (accumulator >= STEP && screen === 'playing') {
+        world.step(STEP, controls());
+        drainSoundEvents();
+        sound.update(STEP);
+        accumulator -= STEP;
+        const stage = getStage(state.turkey.x).index;
+        if (stage !== lastStage) {
+          lastStage = stage;
+          announce(`${getStage(state.turkey.x).name}. ${stage === 2 ? 'Look for a glow before every oven flame.' : 'Keep running to the forest gate.'}`);
+        }
+        if (state.turkey.hidden && !hiddenBefore) announce('HIDDEN. The farmer lost your trail.');
+        if (!state.turkey.hidden && hiddenBefore) announce('Out of hiding. The farmer sees you again.');
+        hiddenBefore = state.turkey.hidden;
+        if (state.hitStop > 0) {
+          accumulator = 0;
+          break;
+        }
+        resolveRunEnd();
       }
     }
-  } else accumulator = 0;
+  } else {
+    accumulator = 0;
+    world.updateEffects(elapsed);
+  }
   last = now;
   draw();
   requestAnimationFrame(frame);
@@ -156,12 +177,16 @@ if (shot === 'end') {
   draw();
   window.__shotState = { screen, escaped: state.escaped, score: state.score };
   window.__shotReady = true;
-} else if (shot === 'play' || shot === 'start' || shot === 'title') {
+} else if (shot === 'play' || shot === 'hide' || shot === 'start' || shot === 'title') {
   if (shot === 'play') {
     world.setupShot();
-    state.farmer.x = 925;
     state.viewWidth = viewWidth;
-    state.cameraX = Math.max(0, state.turkey.x - Math.min(350, viewWidth * 0.72));
+    state.cameraX = Math.max(0, Math.min(FINISH_X - viewWidth, state.turkey.x - 470));
+    screen = 'playing';
+  } else if (shot === 'hide') {
+    world.setupHideShot();
+    state.viewWidth = viewWidth;
+    state.cameraX = Math.max(0, Math.min(FINISH_X - viewWidth, state.turkey.x - 350));
     screen = 'playing';
   }
   let painted = 0;

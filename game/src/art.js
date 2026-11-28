@@ -1,5 +1,6 @@
 import { FINISH_X, FARM_END, BARN_END, KITCHEN_END, getFlamePhase, getStage } from './world.js';
 import { GROUND_Y } from './turkey.js';
+import { feedbackShake } from './feedback.js';
 
 export const COLORS = {
   ink: '#48271b',
@@ -537,13 +538,62 @@ function drawGroundDecor(ctx, state, width) {
   const first = Math.floor(camera / step) * step - step;
   for (let cell = first; cell < camera + width + step; cell += step) {
     const pick = sceneHash(cell, 23);
-    if (pick < 0.34) continue;
+    if (pick < 0.16) continue;
     const x = cell + 16 + sceneHash(cell, 24) * 62;
     if (isNearGameplayProp(x, state)) continue;
-    if (pick < 0.66) drawFlowerPatch(ctx, x, GROUND_Y, Math.floor(sceneHash(cell, 25) * 4));
-    else if (pick < 0.79) drawGroundPumpkins(ctx, x, GROUND_Y);
-    else if (pick < 0.90) drawGroundHay(ctx, x, GROUND_Y);
-    else if (pick < 0.99) drawGrassTuft(ctx, x, GROUND_Y, Math.floor(sceneHash(cell, 28) * 9));
+    if (pick < 0.52) drawFlowerPatch(ctx, x, GROUND_Y, Math.floor(sceneHash(cell, 25) * 4));
+    else if (pick < 0.68) drawGroundPumpkins(ctx, x, GROUND_Y);
+    else if (pick < 0.82) drawGroundHay(ctx, x, GROUND_Y);
+    else if (pick < 0.94) drawGrassTuft(ctx, x, GROUND_Y, Math.floor(sceneHash(cell, 28) * 9));
+    else {
+      for (let kernel = 0; kernel < 3; kernel += 1) {
+        const kx = x + kernel * 7 - 7;
+        ellipse(ctx, kx, GROUND_Y + 7 + (kernel % 2) * 3, 3.5, 2.2, '#edbd4e', '#916337', 1, -0.25);
+      }
+    }
+  }
+}
+
+function drawSoftShadow(ctx, x, y, rx, ry) {
+  ctx.save();
+  ctx.filter = 'blur(9px)';
+  const gradient = ctx.createLinearGradient(x - rx, y, x + rx, y);
+  gradient.addColorStop(0, 'rgba(69, 43, 27, 0)');
+  gradient.addColorStop(0.28, 'rgba(69, 43, 27, 0.16)');
+  gradient.addColorStop(0.72, 'rgba(69, 43, 27, 0.12)');
+  gradient.addColorStop(1, 'rgba(69, 43, 27, 0)');
+  ctx.fillStyle = gradient;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawLongShadows(ctx, state, width) {
+  const camera = state.cameraX;
+  for (const prop of state.course.scenery) {
+    if (prop.x < camera - 380 || prop.x > camera + width + 380) continue;
+    drawSoftShadow(ctx, prop.x + 18, GROUND_Y + 8, prop.kind === 'kitchen' ? 235 : 205, 16);
+  }
+  for (const fence of state.course.fences) {
+    if (fence.x < camera - 150 || fence.x > camera + width + 150) continue;
+    drawSoftShadow(ctx, fence.x - 46, GROUND_Y + 6, fence.width * 1.4, 8);
+  }
+  for (const cover of state.course.covers) {
+    if (cover.x < camera - 100 || cover.x > camera + width + 100) continue;
+    drawSoftShadow(ctx, cover.x - 20, GROUND_Y + 5, cover.width * 0.78, 7);
+  }
+  for (let x = KITCHEN_END + 120; x < FINISH_X + 470; x += 110) {
+    if (x < camera - 250 || x > camera + width + 250) continue;
+    drawSoftShadow(ctx, x - 70, GROUND_Y + 9, 118, 12);
+  }
+}
+
+function drawAutumnLeaves(ctx, state, width) {
+  const colors = ['#c96d36', '#dda344', '#a65a35', '#82904b', '#e9bd57'];
+  for (let i = 0; i < 6; i += 1) {
+    const drift = (state.time * (16 + i * 2) + i * 173) % (width + 90);
+    const x = drift - 45;
+    const y = 244 + sceneHash(i, 81) * 128 + Math.sin(state.time * 1.4 + i) * 7;
+    drawLeaf(ctx, x, y, Math.sin(state.time * 0.7 + i) * 0.45, 0.42 + (i % 3) * 0.08, colors[i % colors.length]);
   }
 }
 
@@ -556,6 +606,32 @@ function drawGrassBladeStrip(ctx, camera, width) {
     line(ctx, [[x, baseY], [x + 4, baseY - height]], '#66743e', 2.5);
     line(ctx, [[x + 5, baseY + 1], [x + 11, baseY - height * 0.55]], '#a49c55', 2);
     if (sceneHash(x, 27) > 0.55) line(ctx, [[x + 12, baseY], [x + 15, baseY - height * 0.8]], '#798149', 2);
+  }
+}
+
+function drawForegroundDetail(ctx, camera, width) {
+  const step = 40;
+  const first = Math.floor(camera / step) * step - step;
+  for (let cell = first; cell < camera + width + step; cell += step) {
+    const pick = sceneHash(cell, 92);
+    if (pick < 0.22) continue;
+    const x = cell + 8 + sceneHash(cell, 93) * 18;
+    const ground = 708;
+    if (pick > 0.84) {
+      for (let i = 0; i < 3; i += 1) {
+        ellipse(ctx, x + i * 6 - 6, ground + (i % 2) * 2, 3.3, 2, '#edbd4e', '#916337', 1, -0.25);
+      }
+    } else {
+      const height = 11 + sceneHash(cell, 94) * 8;
+      const lean = (sceneHash(cell, 95) - 0.5) * 6;
+      line(ctx, [[x - 7, ground + 2], [x - 10 + lean, ground - height * 0.72]], '#63713d', 2.3);
+      line(ctx, [[x - 2, ground + 2], [x - 1 + lean, ground - height]], '#8c8b4b', 2.8);
+      line(ctx, [[x + 3, ground + 2], [x + 7 + lean, ground - height * 0.78]], '#718044', 2.2);
+      if (pick > 0.61) {
+        ellipse(ctx, x + 10, ground + 1, 5.5, 3.8, '#c96b32', '#8d4e31', 1.2);
+        line(ctx, [[x + 10, ground - 2], [x + 11, ground - 5]], '#607344', 1.8);
+      }
+    }
   }
 }
 
@@ -621,8 +697,23 @@ export function drawTurkey(ctx, turkey, time = 0, { muted = false } = {}) {
   const headY = y + (turkey.ducking ? 6 : 20);
   const x = turkey.x;
   ctx.save();
-  if (muted) ctx.globalAlpha = 0.37;
+  if (muted) ctx.globalAlpha = 0.5;
   if (turkey.invincible > 0 && Math.floor(time * 15) % 2 === 0) ctx.globalAlpha *= 0.55;
+  const shapeProgress = turkey.shapeDuration > 0 ? turkey.shapeTimer / turkey.shapeDuration : 0;
+  const easedShape = shapeProgress * shapeProgress * (3 - 2 * shapeProgress);
+  const shapeX = 1 + ((turkey.shapeX ?? 1) - 1) * easedShape;
+  const shapeY = 1 + ((turkey.shapeY ?? 1) - 1) * easedShape;
+  ctx.translate(x + turkey.width / 2, y + turkey.height);
+  ctx.scale(shapeX, shapeY);
+  ctx.translate(-(x + turkey.width / 2), -(y + turkey.height));
+
+  if (turkey.dashTime > 0) {
+    ctx.save(); ctx.globalAlpha *= Math.min(1, turkey.dashTime / 0.1) * 0.78;
+    line(ctx, [[x - 15, bodyY - 11], [x - 38, bodyY - 11]], '#fff1cb', 3);
+    line(ctx, [[x - 18, bodyY + 1], [x - 49, bodyY + 1]], '#f5d394', 2.5);
+    line(ctx, [[x - 11, bodyY + 12], [x - 31, bodyY + 12]], '#fff1cb', 2);
+    ctx.restore();
+  }
 
   // Tail fan, body and jaunty little feet.
   for (let i = 0; i < 5; i += 1) {
@@ -683,18 +774,74 @@ export function drawFarmer(ctx, farmer, time = 0) {
   line(ctx, [[x + 89, y + 24], [x + 105, y + 20]], '#8b9291', 2);
 
   const searching = farmer.mode === 'search' || farmer.mode === 'look' || farmer.mode === 'fallback';
-  const tell = farmer.mode === 'lunge' ? '!!' : searching ? (farmer.mode === 'look' ? '?' : '…') : '!';
-  const tellFill = farmer.mode === 'lunge' ? '#e85f3e' : searching ? '#6686a0' : '#e8ad3e';
-  rounded(ctx, x + 17, y - 51, farmer.mode === 'lunge' ? 45 : 38, 32, 10, tellFill, COLORS.ink, 3);
-  ctx.fillStyle = '#fff6de'; ctx.font = '1000 23px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(tell, x + (farmer.mode === 'lunge' ? 39 : 36), y - 28);
-  if (farmer.windup > 0) {
-    rounded(ctx, x - 5, y - 87, 106, 28, 8, '#f6d46f', COLORS.ink, 3);
-    ctx.fillStyle = COLORS.ink; ctx.font = 'bold 15px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('KNIFE WIND-UP!', x + 48, y - 68);
-    ctx.fillStyle = '#fff2d4'; ctx.fillRect(x + 3, y - 64, 88, 6);
-    ctx.fillStyle = '#d85742'; ctx.fillRect(x + 3, y - 64, 88 * (1 - farmer.windup / 0.92), 6);
+  if (farmer.alert > 0 && !searching) {
+    const progress = 1 - farmer.alert / 0.68;
+    const scale = 0.86 + Math.min(0.14, progress * 0.14);
+    const alpha = Math.min(1, farmer.alert / 0.16);
+    ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x + 36, y - 62); ctx.scale(scale, scale);
+    ctx.beginPath();
+    for (let i = 0; i < 16; i += 1) {
+      const angle = i * Math.PI / 8 - Math.PI / 2;
+      const radius = i % 2 === 0 ? 31 : 24;
+      const px = Math.cos(angle) * radius;
+      const py = Math.sin(angle) * radius;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fillStyle = '#e85b3e'; ctx.fill(); ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 4; ctx.stroke();
+    ellipse(ctx, 0, 0, 18, 20, '#fff1c8', COLORS.ink, 3);
+    ctx.fillStyle = COLORS.ink; ctx.font = '1000 27px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('!', 0, 1);
+    ctx.restore();
+  } else {
+    const tell = searching ? '?' : '!';
+    const tellFill = searching ? '#6686a0' : '#e8ad3e';
+    rounded(ctx, x + 17, y - 51, 38, 32, 10, tellFill, COLORS.ink, 3);
+    ctx.fillStyle = '#fff6de'; ctx.font = '1000 23px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(tell, x + 36, y - 28);
   }
+  if (farmer.windup > 0) {
+    rounded(ctx, x - 5, y - 119, 106, 28, 8, '#f6d46f', COLORS.ink, 3);
+    ctx.fillStyle = COLORS.ink; ctx.font = 'bold 15px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('KNIFE WIND-UP!', x + 48, y - 100);
+    ctx.fillStyle = '#fff2d4'; ctx.fillRect(x + 3, y - 96, 88, 6);
+    ctx.fillStyle = '#d85742'; ctx.fillRect(x + 3, y - 96, 88 * (1 - farmer.windup / 0.92), 6);
+    const glint = 0.55 + Math.sin(time * 38) * 0.35;
+    ctx.save(); ctx.globalAlpha *= glint; ctx.strokeStyle = '#fff8d5'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + 91, y + 12); ctx.lineTo(x + 111, y + 18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 103, y + 8); ctx.lineTo(x + 102, y + 24); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawSpeechBubble(ctx, text, x, y, width, withTail = true) {
+  const height = 38;
+  if (withTail) polygon(ctx, [[x + width * 0.48, y + height - 2], [x + width * 0.55, y + height - 2],
+    [x + width * 0.515, y + height + 7]], '#fff0d4', COLORS.ink, 3);
+  rounded(ctx, x, y, width, height, 10, '#fff0d4', COLORS.ink, 3);
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = 'bold 16px Trebuchet MS, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + width / 2, y + height / 2 + 1);
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawFarmerSpeech(ctx, state, width) {
+  const speech = state.farmerSpeech;
+  if (!speech || speech.time <= 0) return;
+  ctx.save();
+  ctx.font = 'bold 16px Trebuchet MS, sans-serif';
+  const bubbleWidth = Math.min(232, Math.max(164, ctx.measureText(speech.text).width + 28));
+  const farmerScreenX = state.farmer.x - state.cameraX + state.farmer.width / 2;
+  const x = Math.max(8, Math.min(width - bubbleWidth - 8, farmerScreenX - bubbleWidth / 2));
+  const y = state.farmer.y - 143;
+  const turkeyLeft = state.turkey.x - state.cameraX + 4;
+  const turkeyRight = state.turkey.x - state.cameraX + state.turkey.width + 26;
+  const turkeyTop = state.turkey.y - 20;
+  const turkeyBottom = state.turkey.y + state.turkey.height + 8;
+  const overlap = x < turkeyRight && x + bubbleWidth > turkeyLeft
+    && y < turkeyBottom && y + 45 > turkeyTop;
+  if (!overlap) drawSpeechBubble(ctx, speech.text, x + state.cameraX, y, bubbleWidth);
   ctx.restore();
 }
 
@@ -713,6 +860,26 @@ function drawFlameHazard(ctx, flame, phase, time) {
     ctx.fillStyle = '#9b3929'; ctx.font = 'bold 18px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('HOT!', x + flame.width / 2, GROUND_Y - 64);
     ctx.restore();
+    const cycle = (time + flame.offset) % flame.period;
+    const windup = Math.max(0, Math.min(1, (cycle - (flame.period - 0.55)) / 0.55));
+    if (windup > 0) {
+      const cx = x + flame.width / 2;
+      const cy = GROUND_Y - 12;
+      ctx.save(); ctx.globalAlpha = 0.35 + windup * 0.65;
+      ctx.shadowColor = '#ff8b2f'; ctx.shadowBlur = 8 + windup * 26;
+      ellipse(ctx, cx, cy, 5 + windup * 28, 3 + windup * 13,
+        `rgba(255, ${Math.round(145 + windup * 72)}, 54, ${0.13 + windup * 0.34})`, '#f58739', 2 + windup * 2);
+      ctx.shadowBlur = 0;
+      for (let i = 0; i < 5; i += 1) {
+        const angle = -Math.PI * 0.95 + i * Math.PI * 0.22 + Math.sin(time * 19 + i + flame.offset) * 0.08;
+        const distance = 8 + windup * (12 + (i % 3) * 7);
+        const sx = cx + Math.cos(angle) * distance;
+        const sy = cy + Math.sin(angle) * distance;
+        ellipse(ctx, sx, sy, 2 + windup * 1.5, 2 + windup * 1.5,
+          i % 2 ? '#ffe392' : '#fff4ca', 'transparent', 0);
+      }
+      ctx.restore();
+    }
   } else if (phase === 'flame') {
     const flicker = Math.sin(time * 23 + flame.offset) * 7;
     ctx.save(); ctx.shadowColor = '#ff7e25'; ctx.shadowBlur = 24;
@@ -756,21 +923,108 @@ function drawGate(ctx, x) {
   ctx.restore();
 }
 
-export function drawWorld(ctx, state, width) {
+function drawNearMiss(ctx, cue) {
+  if (!cue || cue.time <= 0) return;
+  const progress = 1 - cue.time / 0.42;
+  ctx.save(); ctx.globalAlpha = Math.min(1, cue.time * 4);
+  ctx.translate(cue.x, cue.y - 15 - progress * 18);
+  for (let i = -1; i <= 1; i += 1) {
+    ctx.save(); ctx.translate(i * 6, Math.abs(i) * 2); ctx.rotate(i * 0.36 - 0.18);
+    ellipse(ctx, 0, 0, 2.5, 6, i === 0 ? '#fff1c8' : '#f6dca7', '#9d7047', 1);
+    line(ctx, [[0, -4], [0, 4]], '#a77a50', 0.8);
+    ctx.restore();
+  }
+  ctx.fillStyle = '#fff4d5'; ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 2;
+  ctx.font = '1000 12px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.strokeText('PHEW!', 0, -14); ctx.fillText('PHEW!', 0, -14);
+  ctx.restore();
+}
+
+function drawLeaf(ctx, x, y, angle, scale, fill) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.scale(scale, scale);
+  ctx.beginPath(); ctx.moveTo(-10, 0); ctx.quadraticCurveTo(-2, -10, 10, -2);
+  ctx.quadraticCurveTo(3, 10, -10, 0); ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1.5; ctx.stroke();
+  line(ctx, [[-8, 0], [7, -2]], '#f2d69a', 1.2);
+  ctx.restore();
+}
+
+function drawEscapeBurst(ctx, state) {
+  const remaining = state.feedback?.celebration ?? 0;
+  if (!state.escaped || remaining <= 0) return;
+  const progress = 1 - remaining / 1.35;
+  const cx = FINISH_X + 33;
+  const cy = GROUND_Y - 132;
+  const colors = ['#8b9d52', '#c5a449', '#d86e3a', '#68824d'];
+  for (let i = 0; i < 12; i += 1) {
+    const angle = i * Math.PI * 2 / 12 - Math.PI / 2;
+    const radius = 27 + progress * 45;
+    const x = cx + Math.cos(angle) * radius;
+    const y = cy + Math.sin(angle) * radius * 0.72;
+    drawLeaf(ctx, x, y, angle + progress * 0.65, 0.72 + (i % 3) * 0.1, colors[i % colors.length]);
+  }
+}
+
+function drawEscapeBurstFront(ctx, state) {
+  const remaining = state.feedback?.celebration ?? 0;
+  if (!state.escaped || remaining <= 0) return;
+  const progress = 1 - remaining / 1.35;
+  const cx = FINISH_X + 33 - state.cameraX;
+  const cy = GROUND_Y - 20;
+  const colors = ['#8b9d52', '#c5a449', '#d86e3a', '#68824d'];
+  for (let i = 0; i < 9; i += 1) {
+    const angle = i * Math.PI * 2 / 9 - Math.PI / 2;
+    const radius = 29 + progress * 44;
+    drawLeaf(ctx, cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius * 0.72,
+      angle + progress * 0.65, 0.78, colors[i % colors.length]);
+  }
+}
+
+function drawFeedbackOverlay(ctx, state, width) {
+  const feedback = state.feedback;
+  if (!feedback) return;
+  if (feedback.spotted > 0) {
+    const alpha = Math.min(1, feedback.spotted / 0.16);
+    ctx.save(); ctx.globalAlpha *= alpha;
+    rounded(ctx, width / 2 - 103, 157, 206, 43, 11, '#f6c04d', COLORS.ink, 4);
+    ctx.fillStyle = COLORS.ink; ctx.font = '1000 22px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('SPOTTED!', width / 2, 186);
+    ctx.restore();
+  }
+  if (feedback.redFlash > 0) {
+    const intensity = feedback.redFlash / 0.28;
+    const gradient = ctx.createRadialGradient(width / 2, 360, Math.min(width, 720) * 0.22,
+      width / 2, 360, Math.max(width, 720) * 0.76);
+    gradient.addColorStop(0, 'rgba(157, 22, 25, 0)');
+    gradient.addColorStop(0.58, `rgba(157, 22, 25, ${0.05 * intensity})`);
+    gradient.addColorStop(1, `rgba(157, 22, 25, ${0.52 * intensity})`);
+    ctx.fillStyle = gradient; ctx.fillRect(0, 0, width, 720);
+  }
+}
+
+export function drawWorld(ctx, state, width, { speech = true } = {}) {
+  const shake = feedbackShake(state.feedback);
+  ctx.save(); ctx.translate(shake.x, shake.y);
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y + 30);
   const stage = state.turkey.x < FARM_END ? 0 : state.turkey.x < BARN_END ? 1 : 2;
   const skies = [
     ['#f4c879', '#ffe5aa', '#f4cc80'],
     ['#d99b68', '#f5d29a', '#dfae72'],
-    ['#865b60', '#d78362', '#efbd77'],
+    ['#9d6562', '#df8e67', '#f2bd78'],
   ][stage];
   sky.addColorStop(0, skies[0]); sky.addColorStop(0.66, skies[1]); sky.addColorStop(1, skies[2]);
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, width, 720);
+  ctx.fillStyle = sky; ctx.fillRect(-18, -18, width + 36, 756);
+  const sunGlow = ctx.createRadialGradient(width - 105, 108, 8, width - 105, 108, 145);
+  sunGlow.addColorStop(0, 'rgba(255, 237, 175, 0.72)');
+  sunGlow.addColorStop(0.36, 'rgba(255, 196, 96, 0.25)');
+  sunGlow.addColorStop(1, 'rgba(255, 174, 77, 0)');
+  ctx.fillStyle = sunGlow; ctx.fillRect(width - 260, -42, 310, 310);
   ellipse(ctx, width - 105, 108, 43, 43, '#f4ad45', '#a45a31', 4);
   for (let i = 0; i < 9; i += 1) {
     const a = i * Math.PI * 2 / 9;
     line(ctx, [[width - 105 + Math.cos(a) * 54, 108 + Math.sin(a) * 54], [width - 105 + Math.cos(a) * 68, 108 + Math.sin(a) * 68]], '#ab673a', 3);
   }
+  drawAutumnLeaves(ctx, state, width);
   ctx.save(); ctx.translate(-state.cameraX, 0);
   drawScenery(ctx, state, width);
   const groundColors = [
@@ -780,9 +1034,16 @@ export function drawWorld(ctx, state, width) {
   ][stage];
   ctx.fillStyle = groundColors[0]; ctx.fillRect(0, GROUND_Y, FINISH_X + 500, 100);
   ctx.fillStyle = groundColors[1]; ctx.fillRect(0, GROUND_Y, FINISH_X + 500, 14);
+  const groundLight = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 72);
+  groundLight.addColorStop(0, 'rgba(255, 213, 128, 0.16)');
+  groundLight.addColorStop(0.7, 'rgba(244, 176, 85, 0.035)');
+  groundLight.addColorStop(1, 'rgba(244, 176, 85, 0)');
+  ctx.fillStyle = groundLight; ctx.fillRect(0, GROUND_Y, FINISH_X + 500, 80);
   line(ctx, [[0, GROUND_Y + 13], [FINISH_X + 500, GROUND_Y + 13]], groundColors[2], 3);
+  drawLongShadows(ctx, state, width);
   drawGroundDecor(ctx, state, width);
   drawGrassBladeStrip(ctx, state.cameraX, width);
+  drawForegroundDetail(ctx, state.cameraX, width);
   if (state.turkey.hidden) drawTurkey(ctx, state.turkey, state.time, { muted: true });
   if (stage === 2) {
     for (let x = Math.floor(Math.max(state.cameraX, BARN_END) / 96) * 96; x < state.cameraX + width + 96; x += 96) {
@@ -809,7 +1070,16 @@ export function drawWorld(ctx, state, width) {
   for (let x = KITCHEN_END + 120; x < FINISH_X + 470; x += 110) drawTree(ctx, x, GROUND_Y + 12, 1.05, x % 2 ? '#586f45' : '#6f8049');
   drawGate(ctx, FINISH_X - 25);
   drawFarmer(ctx, state.farmer, state.time);
-  if (!state.turkey.hidden) drawTurkey(ctx, state.turkey, state.time);
+  if (!state.turkey.hidden) {
+    const kick = state.feedback?.knockback > 0 ? state.feedback.knockback / 0.26 : 0;
+    ctx.save(); ctx.translate(-18 * kick, -5 * kick);
+    drawTurkey(ctx, state.turkey, state.time);
+    ctx.restore();
+  }
+  drawNearMiss(ctx, state.feedback?.nearMiss);
+  if (speech) drawFarmerSpeech(ctx, state, width);
+  drawEscapeBurst(ctx, state);
+  ctx.restore();
   ctx.restore();
 
   if (state.bumpFlash > 0) {
@@ -836,6 +1106,7 @@ export function drawWorld(ctx, state, width) {
     ctx.fillText(intro.tip, width / 2, 326);
     ctx.restore();
   }
+  drawFeedbackOverlay(ctx, state, width);
 }
 
 function panel(ctx, width, y, height, fill = '#fff0d4') {
@@ -844,7 +1115,7 @@ function panel(ctx, width, y, height, fill = '#fff0d4') {
 }
 
 export function drawTitle(ctx, state, width) {
-  drawWorld(ctx, state, width);
+  drawWorld(ctx, state, width, { speech: false });
   ctx.fillStyle = 'rgba(68, 39, 27, 0.18)'; ctx.fillRect(0, 0, width, 720);
   const uiScale = Math.min(1, (width - 24) / 640);
   ctx.save();
@@ -871,8 +1142,36 @@ export function drawTitle(ctx, state, width) {
   ctx.fillStyle = COLORS.ink; ctx.font = 'bold 27px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(tagline, width / 2, 416);
 
+  const features = [
+    'HIDE IN HAY & BARRELS',
+    'DASH PAST DANGER',
+    'DODGE OVENS & KNIVES',
+    '3 STAGES TO THE GATE',
+  ];
+  let featureFont = 12;
+  let featureWidths;
+  let featureGap = 7;
+  do {
+    ctx.font = `bold ${featureFont}px Trebuchet MS, sans-serif`;
+    featureWidths = features.map((feature) => ctx.measureText(feature).width + 18);
+    if (featureWidths.reduce((sum, item) => sum + item, 0) + featureGap * 3 <= Math.min(592, width - 40)) break;
+    featureFont -= 0.5;
+  } while (featureFont > 9);
+  const featureTotal = featureWidths.reduce((sum, item) => sum + item, 0) + featureGap * 3;
+  let featureX = width / 2 - featureTotal / 2;
+  const featureFills = ['#d89c43', '#d9823f', '#c75a3b', '#718047'];
+  features.forEach((feature, index) => {
+    const pillWidth = featureWidths[index];
+    rounded(ctx, featureX, 439, pillWidth, 29, 10, featureFills[index], COLORS.ink, 2.5);
+    ctx.fillStyle = '#fff4d8'; ctx.font = `bold ${featureFont}px Trebuchet MS, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(feature, featureX + pillWidth / 2, 453.5);
+    featureX += pillWidth + featureGap;
+  });
+  ctx.textBaseline = 'alphabetic';
+
   const prompt = Math.floor(state.time * 1.4) % 2 === 0 ? 'CLICK OR PRESS ENTER TO START' : 'CLICK OR PRESS ENTER  ›';
-  ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif'; ctx.fillText(prompt, width / 2, 475);
+  ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif'; ctx.fillText(prompt, width / 2, 497);
   ctx.font = 'bold 18px Trebuchet MS, sans-serif';
   ctx.fillText('← / → or A / D   RUN', width / 2, 524);
   ctx.fillText('SPACE or W   JUMP   •   ↓ or S   DUCK / HIDE', width / 2, 554);
@@ -883,7 +1182,7 @@ export function drawTitle(ctx, state, width) {
 }
 
 export function drawEnd(ctx, state, width, escaped) {
-  drawWorld(ctx, state, width);
+  drawWorld(ctx, state, width, { speech: false });
   ctx.fillStyle = 'rgba(54, 31, 22, 0.32)'; ctx.fillRect(0, 0, width, 720);
   const uiScale = Math.min(1, (width - 24) / 640);
   ctx.save();
@@ -906,6 +1205,10 @@ export function drawEnd(ctx, state, width, escaped) {
   ctx.fillStyle = COLORS.ink; ctx.font = 'bold 22px Trebuchet MS, sans-serif';
   ctx.fillText('RUN AGAIN  ·  R', width / 2, 462);
   ctx.restore();
+  if (!escaped && state.farmerSpeech?.text === 'Gotcha, Tom!' && state.farmerSpeech.time > 0) {
+    drawSpeechBubble(ctx, 'Gotcha, Tom!', width / 2 - 112, 126, 224, false);
+  }
+  if (escaped) drawEscapeBurstFront(ctx, state);
 }
 
 export function getEndButtonBounds(width) {

@@ -19,6 +19,11 @@ function label(ctx, text, x, y, size = 15, align = 'left', color = COLORS.ink) {
   ctx.fillText(text, x, y);
 }
 
+function farmerReadout(farmer) {
+  const searching = ['search', 'look', 'fallback'].includes(farmer.mode);
+  return `JED: ${searching ? 'SEARCHING' : 'CHASE'}`;
+}
+
 export function drawHUD(ctx, state, width, muted) {
   const turkey = state.turkey;
   const distance = Math.max(0, Math.floor(turkey.x / 50));
@@ -43,8 +48,8 @@ export function drawHUD(ctx, state, width, muted) {
     roundBox(ctx, muteButton.x, muteButton.y, muteButton.width, muteButton.height, '#f2d39c');
     label(ctx, muted ? '♪ OFF' : '♪ ON', muteButton.x + muteButton.width / 2, 133, 15, 'center');
     roundBox(ctx, 14, 157, width - 28, 36, '#fff0d4');
-    label(ctx, 'DASH', 25, 181, 13);
-    roundedBar(ctx, 76, 167, Math.max(66, width - 110), 15, turkey.stamina / 100, '#d77a35');
+    label(ctx, farmerReadout(state.farmer), 25, 181, 12);
+    roundedBar(ctx, 137, 167, Math.max(58, width - 162), 15, turkey.stamina / 100, '#d77a35');
   } else {
     roundBox(ctx, 25, 22, 358, 112, 'rgba(255, 242, 212, 0.96)');
     label(ctx, 'CORN', 43, 49, 14);
@@ -59,6 +64,7 @@ export function drawHUD(ctx, state, width, muted) {
     const stageStart = [0, 2200, 4300][stage.index];
     const stageEnd = [2200, 4300, FINISH_X][stage.index];
     roundedBar(ctx, bx + 17, 60, 267, 14, (turkey.x - stageStart) / (stageEnd - stageStart));
+    label(ctx, farmerReadout(state.farmer), bx + 17, 88, 12);
     label(ctx, `DASH ${Math.round(turkey.stamina)}%`, bx + 17, 107, 13);
     roundedBar(ctx, bx + 105, 94, 179, 15, turkey.stamina / 100, '#d77a35');
     muteButton = { x: width - 105, y: 202, width: 66, height: 38 };

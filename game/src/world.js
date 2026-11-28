@@ -1,4 +1,13 @@
 import { createTurkey, GROUND_Y, TURKEY_HEIGHT, TURKEY_WIDTH, updateTurkey } from './turkey.js';
+import {
+  createFeedback,
+  signalCapture,
+  signalEscape,
+  signalHit,
+  signalNearMiss,
+  signalSpotted,
+  tickFeedback,
+} from './feedback.js';
 
 export const VIEW_HEIGHT = 720;
 export const FARM_END = 2200;
@@ -74,7 +83,7 @@ function makeFarmer() {
     speed: 0,
     mode: 'chase',
     lastSeenX: 245,
-    wasVisible: true,
+    wasVisible: false,
     alert: 0,
     lungeTime: 0,
     lungeCooldown: 1.8,
@@ -99,6 +108,10 @@ export function createWorld() {
     bumpFlash: 0,
     caughtFlash: 0,
     hitKind: '',
+    hitStop: 0,
+    hitFeedbackPending: false,
+    farmerSpeech: null,
+    feedback: createFeedback(),
     stageIntro: null,
     knives: [],
     soundEvents: [],
@@ -126,26 +139,65 @@ export function createWorld() {
     state.bumpFlash = 0;
     state.caughtFlash = 0;
     state.hitKind = '';
+    state.hitStop = 0;
+    state.hitFeedbackPending = false;
+    state.farmerSpeech = null;
+    farmer.spotSpeechShown = false;
+    state.feedback = createFeedback();
     state.stageIntro = null;
     state.knives.length = 0;
     state.soundEvents.length = 0;
     state.escaped = false;
     state.gameOver = false;
     for (const item of course.corn) item.collected = false;
+    for (const flame of course.flames) delete flame.nearMissCycle;
   }
 
   function setupShot() {
     reset();
-    turkey.x = 1120;
+    turkey.x = 5790;
     turkey.stamina = 76;
+    turkey.dashTime = 0.24;
+    turkey.speed = 980;
     turkey.runTime = 4.2;
-    farmer.x = 850;
+    turkey.shapeX = 1.045;
+    turkey.shapeY = 0.96;
+    farmer.x = 5625;
     farmer.runTime = 3.5;
     farmer.lastSeenX = turkey.x;
     farmer.speed = 420;
-    state.score = 60;
-    state.time = 4.2;
-    state.cameraX = 760;
+    farmer.wasVisible = true;
+    farmer.alert = 0.68;
+    farmer.mode = 'chase';
+    farmer.spotSpeechShown = true;
+    state.score = 90;
+    state.time = 1.74;
+    state.cameraX = turkey.x - 470;
+    state.knives.push({ x: 5839, y: 418.25, startX: 5698, startY: GROUND_Y - 108,
+      targetX: 5980, targetY: GROUND_Y - 43, time: 0.5, duration: 1, width: 35, height: 13 });
+  }
+
+  function setupHideShot() {
+    reset();
+    turkey.x = 1515;
+    turkey.y = GROUND_Y - 39;
+    turkey.height = 39;
+    turkey.grounded = true;
+    turkey.ducking = true;
+    turkey.hidden = true;
+    turkey.stamina = 76;
+    turkey.runTime = 2.3;
+    farmer.x = 1370;
+    farmer.runTime = 1.5;
+    farmer.lastSeenX = turkey.x;
+    farmer.mode = 'look';
+    farmer.searchTime = 0.8;
+    farmer.wasVisible = false;
+    farmer.alert = 0;
+    state.score = 40;
+    state.time = 2.4;
+    state.cameraX = turkey.x - 350;
+    state.farmerSpeech = { text: "Where'd that bird go?", time: 1.7 };
   }
 
   function setupEndShot() {
@@ -159,6 +211,7 @@ export function createWorld() {
     state.time = 48;
     state.cameraX = Math.max(0, FINISH_X - 690);
     state.escaped = true;
+    signalEscape(state.feedback);
   }
 
   function updateFarmer(dt) {
@@ -174,7 +227,15 @@ export function createWorld() {
     farmer.knifeCooldown = Math.max(0, farmer.knifeCooldown - dt);
 
     if (visible) {
-      if (!farmer.wasVisible) farmer.alert = 0.62;
+      if (!farmer.wasVisible) {
+        farmer.alert = 0.68;
+        signalSpotted(state.feedback);
+        world.emit('spotted');
+        if (!farmer.spotSpeechShown) {
+          state.farmerSpeech = { text: 'There you are, Tom!', time: 1.7 };
+          farmer.spotSpeechShown = true;
+        }
+      }
       farmer.lastSeenX = turkey.x;
       farmer.wasVisible = true;
       farmer.searchTime = 0;
@@ -237,10 +298,12 @@ export function createWorld() {
     if (turkey.hidden || turkey.invincible > 0 || state.gameOver) return false;
     state.lives -= 1;
     state.hitKind = kind;
-    state.caughtFlash = 0.56;
+    state.hitStop = kind === 'stamina' ? 0.04 : 0.1;
+    state.hitFeedbackPending = true;
     world.emit('hit');
     if (state.lives <= 0) {
       state.gameOver = true;
+      state.farmerSpeech = { text: 'Gotcha, Tom!', time: 1.7 };
       world.emit('catch');
     } else {
       turkey.x = Math.min(FINISH_X - 80, Math.max(turkey.x, farmer.x + farmer.width) + 225);
@@ -272,12 +335,25 @@ export function createWorld() {
       const hitX = turkey.x + turkey.width > knife.x && turkey.x < knife.x + knife.width;
       const hitY = turkey.y + turkey.height > knife.y - knife.height / 2 && turkey.y < knife.y + knife.height / 2;
       if (hitX && hitY && turkey.invincible === 0 && !turkey.hidden) hitTurkey('knife');
+      if (!turkey.hidden && !knife.nearMiss && knife.x > turkey.x + turkey.width && !(hitX && hitY)) {
+        const gapX = Math.max(turkey.x - (knife.x + knife.width), knife.x - (turkey.x + turkey.width), 0);
+        const gapY = Math.max(turkey.y - (knife.y + knife.height / 2), knife.y - knife.height / 2 - (turkey.y + turkey.height), 0);
+        if (Math.hypot(gapX, gapY) <= 24) {
+          knife.nearMiss = true;
+          signalNearMiss(state.feedback, turkey.x + turkey.width / 2, turkey.y + 5);
+        }
+      }
       if (t >= 1) state.knives.splice(i, 1);
     }
   }
 
   function step(dt, controls) {
     if (state.escaped || state.gameOver) return;
+    tickFeedback(state.feedback, dt);
+    if (state.farmerSpeech) {
+      state.farmerSpeech.time = Math.max(0, state.farmerSpeech.time - dt);
+      if (state.farmerSpeech.time === 0) state.farmerSpeech = null;
+    }
     const oldStage = getStage(turkey.x).index;
     state.time += dt;
     state.bumpFlash = Math.max(0, state.bumpFlash - dt);
@@ -286,7 +362,9 @@ export function createWorld() {
       state.stageIntro.time -= dt;
       if (state.stageIntro.time <= 0) state.stageIntro = null;
     }
+    const wasHidden = turkey.hidden;
     updateTurkey(turkey, dt, controls, world);
+    if (turkey.hidden && !wasHidden) state.farmerSpeech = { text: "Where'd that bird go?", time: 1.7 };
     const newStage = getStage(turkey.x).index;
     if (newStage !== oldStage && newStage > 0) {
       const tips = ['Jump the feed sacks and watch for the faster farmer.', 'Oven flames glow before they burst. Watch the farmer’s knife!'];
@@ -311,19 +389,44 @@ export function createWorld() {
       const hitX = turkey.x + turkey.width > flame.x && turkey.x < flame.x + flame.width;
       const hitY = turkey.y + turkey.height > GROUND_Y - 108;
       if (hitX && hitY && hitTurkey('flame')) break;
+      if (!turkey.hidden && !(hitX && hitY)) {
+        const gapX = Math.max(flame.x - (turkey.x + turkey.width), turkey.x - (flame.x + flame.width), 0);
+        const gapY = Math.max(0, GROUND_Y - 108 - (turkey.y + turkey.height));
+        const cycle = Math.floor((state.time + flame.offset) / flame.period);
+        if (gapX <= 24 && gapY <= 32 && flame.nearMissCycle !== cycle) {
+          flame.nearMissCycle = cycle;
+          signalNearMiss(state.feedback, turkey.x + turkey.width / 2, turkey.y + 8);
+        }
+      }
     }
 
     if (!turkey.hidden && turkey.invincible === 0 && turkey.x - (farmer.x + farmer.width) < 6) hitTurkey('farmer');
 
     if (turkey.x >= FINISH_X && !state.gameOver) {
       state.escaped = true;
+      signalEscape(state.feedback);
       world.emit('escape');
     }
     state.cameraX = Math.max(0, Math.min(FINISH_X - state.viewWidth, turkey.x - Math.min(350, state.viewWidth * 0.75)));
   }
 
   reset();
-  return { state, course, reset, setupShot, setupEndShot, step,
+  return { state, course, reset, setupShot, setupHideShot, setupEndShot, step,
+    releaseHitStop() {
+      if (!state.hitFeedbackPending) return;
+      state.hitFeedbackPending = false;
+      state.caughtFlash = 0.56;
+      signalHit(state.feedback);
+      if (state.gameOver) signalCapture(state.feedback);
+    },
+    updateEffects(dt) {
+      tickFeedback(state.feedback, dt);
+      state.caughtFlash = Math.max(0, state.caughtFlash - dt);
+      if (state.farmerSpeech) {
+        state.farmerSpeech.time = Math.max(0, state.farmerSpeech.time - dt);
+        if (state.farmerSpeech.time === 0) state.farmerSpeech = null;
+      }
+    },
     takeSoundEvents() { return state.soundEvents.splice(0); } };
 }
 

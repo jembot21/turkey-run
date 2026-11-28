@@ -19,7 +19,18 @@ export function createTurkey() {
     coyoteTime: 0,
     runTime: 0,
     speed: 0,
+    shapeX: 1,
+    shapeY: 1,
+    shapeTimer: 0,
+    shapeDuration: 0.16,
   };
+}
+
+function pulseShape(turkey, scaleX, scaleY, duration = 0.16) {
+  turkey.shapeX = scaleX;
+  turkey.shapeY = scaleY;
+  turkey.shapeTimer = duration;
+  turkey.shapeDuration = duration;
 }
 
 function overlapsX(left, right, obstacle) {
@@ -27,7 +38,14 @@ function overlapsX(left, right, obstacle) {
 }
 
 export function updateTurkey(turkey, dt, controls, world) {
+  const wasGrounded = turkey.grounded;
+  const previousVelocityY = turkey.velocityY;
   const previousBottom = turkey.y + turkey.height;
+  turkey.shapeTimer = Math.max(0, turkey.shapeTimer - dt);
+  if (turkey.shapeTimer === 0) {
+    turkey.shapeX = 1;
+    turkey.shapeY = 1;
+  }
   turkey.invincible = Math.max(0, turkey.invincible - dt);
   turkey.dashTime = Math.max(0, turkey.dashTime - dt);
   turkey.jumpBuffer = controls.jumpPressed ? 0.16 : Math.max(0, turkey.jumpBuffer - dt);
@@ -39,6 +57,7 @@ export function updateTurkey(turkey, dt, controls, world) {
   if (controls.dashPressed && turkey.stamina >= 28 && turkey.dashTime === 0) {
     turkey.stamina -= 28;
     turkey.dashTime = 0.34;
+    pulseShape(turkey, 1.045, 0.96);
     world.emit('dash');
   }
   if (turkey.dashTime === 0) turkey.stamina = Math.min(100, turkey.stamina + 18 * dt);
@@ -61,6 +80,8 @@ export function updateTurkey(turkey, dt, controls, world) {
   turkey.runTime += dt * (Math.abs(speed) / 230);
 
   turkey.velocityY += 1550 * dt;
+  const velocityBeforeGravity = turkey.velocityY - 1550 * dt;
+  if (velocityBeforeGravity < 0 && turkey.velocityY >= 0) pulseShape(turkey, 0.97, 1.04);
   turkey.y += turkey.velocityY * dt;
   turkey.grounded = false;
 
@@ -78,6 +99,7 @@ export function updateTurkey(turkey, dt, controls, world) {
     turkey.velocityY = 0;
     turkey.grounded = true;
   }
+  if (!wasGrounded && turkey.grounded && previousVelocityY > 100) pulseShape(turkey, 1.05, 0.95);
 
   let hiddenByCover = false;
   for (const cover of world.covers) {
